@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import './App.css'
 import {
   createConversation,
@@ -13,6 +13,9 @@ import {
   logout,
   getBusiness,
   signup,
+  API오류,
+  세션_만료_이벤트,
+  오류_메시지,
   type 대화,
   type 사업행,
   type 프로젝트,
@@ -86,6 +89,44 @@ function App() {
   // 전환"할 때만(새 대화 시작·다른 대화 선택·삭제 후 전환) 이 값을 올리고, 초안이
   // 스스로 실제 대화로 바뀌는 순간은 건드리지 않는다.
   const [세션_키, set세션_키] = useState(0)
+  // 초기 목록 불러오기가 실패했을 때 '불러오는 중...'에 영원히 멈춰 있지 않도록 사유를 보여준다.
+  const [초기화_오류, set초기화_오류] = useState<string | null>(null)
+  const [초기화_재시도, set초기화_재시도] = useState(0)
+  // 대화 삭제·이름 변경 등 어느 화면에서 난 실패든 하단 알림으로 알린다.
+  const [알림, set알림] = useState<string | null>(null)
+
+  const 알림_띄우기 = useCallback((e: unknown) => {
+    // 세션 만료(401)는 로그인 화면으로 돌아가며 따로 안내하므로 알림을 겹쳐 띄우지 않는다.
+    if (e instanceof API오류 && e.status === 401) return
+    set알림(오류_메시지(e))
+  }, [])
+
+  useEffect(() => {
+    if (!알림) return
+    const 타이머 = window.setTimeout(() => set알림(null), 6000)
+    return () => window.clearTimeout(타이머)
+  }, [알림])
+
+  // 세션이 끊기면 어느 탭에 있든 로그인 화면으로 돌려보낸다.
+  useEffect(() => {
+    function 세션_만료() {
+      set인증됨(false)
+      set내_이름(null)
+      set초기화중(true)
+      set로그인에러('로그인이 만료되었습니다. 다시 로그인해 주세요.')
+    }
+    window.addEventListener(세션_만료_이벤트, 세션_만료)
+    return () => window.removeEventListener(세션_만료_이벤트, 세션_만료)
+  }, [])
+
+  // 개별 화면이 미처 잡지 못한 API 실패(버튼 클릭 후 조용히 실패 등)를 마지막으로 받아낸다.
+  useEffect(() => {
+    function 미처리_거부(e: PromiseRejectionEvent) {
+      if (e.reason instanceof API오류) 알림_띄우기(e.reason)
+    }
+    window.addEventListener('unhandledrejection', 미처리_거부)
+    return () => window.removeEventListener('unhandledrejection', 미처리_거부)
+  }, [알림_띄우기])
 
   async function 내_세션_불러오기() {
     try {
@@ -104,21 +145,31 @@ function App() {
 
   useEffect(() => {
     if (!인증됨) return
+    let 취소됨 = false
     ;(async () => {
-      const [convList, bizList, projectList] = await Promise.all([
-        listConversations(),
-        getBusiness(),
-        listProjects(),
-      ])
-      setBusinesses(bizList)
-      setProjects(projectList)
-      setConversations(convList)
-      // 대화가 하나도 없어도 미리 만들어두지 않는다 — currentId를 null(초안)로 두면
-      // ChatMain이 빈 화면을 보여주고, 사용자가 실제로 첫 메시지를 보낼 때만 생긴다.
-      setCurrentId(convList.length > 0 ? convList[0].id : null)
-      set초기화중(false)
+      try {
+        const [convList, bizList, projectList] = await Promise.all([
+          listConversations(),
+          getBusiness(),
+          listProjects(),
+        ])
+        if (취소됨) return
+        setBusinesses(bizList)
+        setProjects(projectList)
+        setConversations(convList)
+        // 대화가 하나도 없어도 미리 만들어두지 않는다 — currentId를 null(초안)로 두면
+        // ChatMain이 빈 화면을 보여주고, 사용자가 실제로 첫 메시지를 보낼 때만 생긴다.
+        setCurrentId(convList.length > 0 ? convList[0].id : null)
+        set초기화_오류(null)
+        set초기화중(false)
+      } catch (e) {
+        if (!취소됨) set초기화_오류(오류_메시지(e))
+      }
     })()
-  }, [인증됨])
+    return () => {
+      취소됨 = true
+    }
+  }, [인증됨, 초기화_재시도])
 
   async function refreshConversations() {
     // 대화가 생기거나 지워지면 프로젝트별 대화 수도 달라지므로 함께 갱신한다.
@@ -151,13 +202,26 @@ function App() {
   }
 
   async function onStartProjectConversation(프로젝트_id: number, 첫_질문: string, 파일: File | null) {
-    const { id } = await createConversation(프로젝트_id)
-    set초기_질문(첫_질문)
-    set초기_파일(파일)
-    await refreshConversations()
-    set세션_키((v) => v + 1)
-    set보는_프로젝트_id(null)
-    setCurrentId(id)
+    try {
+      const { id } = await createConversation(프로젝트_id)
+      set초기_질문(첫_질문)
+      set초기_파일(파일)
+      await refreshConversations()
+      set세션_키((v) => v + 1)
+      set보는_프로젝트_id(null)
+      setCurrentId(id)
+    } catch (e) {
+      알림_띄우기(e)
+    }
+  }
+
+  // 사업 목록은 로그인 때 한 번만 받아오면 그 뒤 데이터 관리 탭이나 AI 채팅에서 추가된 사업이
+  // 프로젝트 폼 선택지에 안 보인다 — 폼을 열 때마다 새로 받는다.
+  function 프로젝트_폼_열기(폼: { 모드: '새로' } | { 모드: '편집'; 상세: 프로젝트_상세 }) {
+    set프로젝트_폼(폼)
+    getBusiness().then(setBusinesses).catch(() => {
+      /* 실패해도 기존 목록으로 폼은 계속 쓸 수 있다 */
+    })
   }
 
   async function onSubmitProjectForm(값: { 이름: string; 설명: string; 사업_id: number | null }) {
@@ -175,8 +239,12 @@ function App() {
   }
 
   async function onRename(id: number, 제목: string) {
-    await renameConversation(id, 제목)
-    await refreshConversations()
+    try {
+      await renameConversation(id, 제목)
+      await refreshConversations()
+    } catch (e) {
+      알림_띄우기(e)
+    }
   }
 
   // 프로젝트 폼 모달이 떠 있을 때는 끼어들지 않는다(모달 안 입력 중 단축키가 튀는 걸 방지).
@@ -201,15 +269,19 @@ function App() {
   }, [인증됨, 프로젝트_폼])
 
   async function onDelete(id: number) {
-    await deleteConversation(id)
-    const list = await listConversations()
-    setConversations(list)
-    setProjects(await listProjects())
-    if (currentId === id) {
-      // 지운 대화를 보고 있었으면 다른 대화로(또는 대화가 하나도 안 남았으면 새 초안으로)
-      // 넘어가는 것도 진짜 "전환"이니 리마운트되게 세션_키를 올린다.
-      set세션_키((v) => v + 1)
-      setCurrentId(list.length > 0 ? list[0].id : null)
+    try {
+      await deleteConversation(id)
+      const list = await listConversations()
+      setConversations(list)
+      setProjects(await listProjects())
+      if (currentId === id) {
+        // 지운 대화를 보고 있었으면 다른 대화로(또는 대화가 하나도 안 남았으면 새 초안으로)
+        // 넘어가는 것도 진짜 "전환"이니 리마운트되게 세션_키를 올린다.
+        set세션_키((v) => v + 1)
+        setCurrentId(list.length > 0 ? list[0].id : null)
+      }
+    } catch (e) {
+      알림_띄우기(e)
     }
   }
 
@@ -225,7 +297,11 @@ function App() {
   }
 
   async function 로그아웃() {
-    await logout()
+    try {
+      await logout()
+    } catch {
+      // 서버가 응답하지 않아도 화면은 새로고침해 로그인 상태를 다시 확인한다.
+    }
     window.location.reload()
   }
 
@@ -280,6 +356,26 @@ function App() {
   }
 
   if (초기화중) {
+    if (초기화_오류) {
+      return (
+        <div className="login-page">
+          <div className="login-card">
+            <h2>데이터를 불러오지 못했습니다</h2>
+            <p className="proposal-error">{초기화_오류}</p>
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={() => {
+                set초기화_오류(null)
+                set초기화_재시도((v) => v + 1)
+              }}
+            >
+              다시 시도
+            </button>
+          </div>
+        </div>
+      )
+    }
     return <p style={{ padding: 24 }}>불러오는 중...</p>
   }
 
@@ -300,19 +396,19 @@ function App() {
             projects={projects}
             현재_프로젝트_id={보는_프로젝트_id}
             onOpenProject={set보는_프로젝트_id}
-            onNewProject={() => set프로젝트_폼({ 모드: '새로' })}
+            onNewProject={() => 프로젝트_폼_열기({ 모드: '새로' })}
             onDelete={onDelete}
             onRename={onRename}
           />
         ) : (
           <div className={`main-pane ${탭 === '위키' ? '' : 'main-pane-scroll'}`}>
             <Suspense fallback={<p className="page-loading">불러오는 중...</p>}>
-              {탭 === '대시보드' && <Dashboard />}
-              {탭 === '매출현황 표' && <RevenueTable />}
-              {탭 === '마일스톤' && <Milestone />}
+              {탭 === '대시보드' && <Dashboard 데이터_갱신_신호={데이터_갱신_신호} />}
+              {탭 === '매출현황 표' && <RevenueTable 데이터_갱신_신호={데이터_갱신_신호} />}
+              {탭 === '마일스톤' && <Milestone 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === '위키' && <Notes 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === '데이터 관리' && <DataManagement 데이터_갱신_신호={데이터_갱신_신호} />}
-              {탭 === 'AI수준진단' && <AiDiagnosis />}
+              {탭 === 'AI수준진단' && <AiDiagnosis 데이터_갱신_신호={데이터_갱신_신호} />}
             </Suspense>
           </div>
         )}
@@ -344,7 +440,7 @@ function App() {
               onClose={() => set보는_프로젝트_id(null)}
               onOpenConversation={onSelectConversation}
               onStartConversation={onStartProjectConversation}
-              onEdit={(상세) => set프로젝트_폼({ 모드: '편집', 상세 })}
+              onEdit={(상세) => 프로젝트_폼_열기({ 모드: '편집', 상세 })}
               onChanged={refreshConversations}
               onDeleted={() => {
                 set보는_프로젝트_id(null)
@@ -395,6 +491,15 @@ function App() {
           onSubmit={onSubmitProjectForm}
           onClose={() => set프로젝트_폼(null)}
         />
+      )}
+
+      {알림 && (
+        <div className="app-toast" role="alert">
+          <span>{알림}</span>
+          <button type="button" className="app-toast-close" onClick={() => set알림(null)} aria-label="알림 닫기">
+            ×
+          </button>
+        </div>
       )}
     </div>
   )

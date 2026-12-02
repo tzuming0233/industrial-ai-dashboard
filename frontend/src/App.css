@@ -247,6 +247,79 @@
   color: var(--남색-진하게);
 }
 
+.alert-error {
+  background: #fdecec;
+  color: #b42318;
+}
+
+/* 오류 문구 옆에 '다시 시도' 같은 버튼을 붙이는 경우. */
+.alert-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.alert-with-action .btn {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .alert-success {
+    background: rgba(32, 201, 151, 0.14);
+    color: #3fd9ab;
+  }
+  .alert-warning {
+    background: rgba(240, 195, 37, 0.14);
+    color: #f0c325;
+  }
+  .alert-info {
+    color: #6bb6ff;
+  }
+  .alert-error {
+    background: rgba(252, 83, 86, 0.14);
+    color: #ff8a8c;
+  }
+}
+
+/* 어느 탭에서 일어난 작업이든 실패를 놓치지 않게 화면 하단에 잠깐 띄우는 알림. */
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--본문색);
+  color: var(--카드-배경);
+  font-size: 14px;
+  box-shadow: var(--그림자-raised);
+}
+
+.app-toast-close {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 6px;
+}
+
+.app-toast-close:hover {
+  opacity: 1;
+}
+
 .metric-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

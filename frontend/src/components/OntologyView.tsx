@@ -12,7 +12,9 @@ import {
   type 사업행,
   type 온톨로지_관계,
   type 온톨로지_노드,
+  오류_메시지,
 } from '../api'
+import LoadError from './LoadError'
 import OntologyGraph, { type 그래프_노드, type 그래프_엣지 } from './OntologyGraph'
 import OntologyGraph3D from './OntologyGraph3D'
 import Icon from './Icon'
@@ -73,8 +75,12 @@ export default function OntologyView({ 데이터_갱신_신호, onOpenNote, 프�
     setRelations(r)
   }
 
+  const [불러오기_오류, set불러오기_오류] = useState<string | null>(null)
   useEffect(() => {
-    새로고침().finally(() => setLoading(false))
+    새로고침()
+      .then(() => set불러오기_오류(null))
+      .catch((e) => set불러오기_오류(오류_메시지(e)))
+      .finally(() => setLoading(false))
   }, [])
 
   const 첫_렌더_완료 = useRef(false)
@@ -281,6 +287,22 @@ export default function OntologyView({ 데이터_갱신_신호, onOpenNote, 프�
   }
 
   if (loading) return <p className="page-loading">불러오는 중...</p>
+  if (불러오기_오류 && nodes.length === 0) {
+    return (
+      <div className="page">
+        <LoadError
+          message={`지식 그래프를 불러오지 못했습니다. ${불러오기_오류}`}
+          onRetry={() => {
+            setLoading(true)
+            새로고침()
+              .then(() => set불러오기_오류(null))
+              .catch((e) => set불러오기_오류(오류_메시지(e)))
+              .finally(() => setLoading(false))
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="page">

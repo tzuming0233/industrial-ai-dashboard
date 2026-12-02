@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { DataSet } from 'vis-data'
 import { Network } from 'vis-network'
-import { 본문색 } from '../theme'
+import { useDarkMode, 차트_글자색 } from '../theme'
 
 export type 그래프_노드 = {
   id: number
@@ -49,6 +49,8 @@ export default function OntologyGraph({
   const containerRef = useRef<HTMLDivElement>(null)
   const callbacksRef = useRef({ onNodeClick, onEdgeClick, onDragConnect })
   callbacksRef.current = { onNodeClick, onEdgeClick, onDragConnect }
+  // vis-network는 캔버스에 직접 그려 CSS 변수를 못 읽으므로, 라벨색을 현재 모드에 맞춰 넘긴다.
+  const 라벨색 = 차트_글자색(useDarkMode()).본문
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -64,9 +66,9 @@ export default function OntologyGraph({
       {
         height: `${height}px`,
         interaction: { hover: true, navigationButtons: !compact, keyboard: !compact, zoomView: !compact },
-        nodes: { font: { size: 16, face: 'Pretendard, Malgun Gothic, sans-serif', color: 본문색 } },
+        nodes: { font: { size: 16, face: 'Pretendard, Malgun Gothic, sans-serif', color: 라벨색 } },
         edges: {
-          font: { size: 12, align: 'top', face: 'Pretendard, Malgun Gothic, sans-serif', color: 본문색 },
+          font: { size: 12, align: 'top', face: 'Pretendard, Malgun Gothic, sans-serif', color: 라벨색 },
           smooth: { enabled: true, type: 'continuous', roundness: 0.5 },
         },
         physics: {
@@ -103,7 +105,7 @@ export default function OntologyGraph({
     })
 
     return () => network.destroy()
-  }, [nodes, edges, height, compact, !!onDragConnect])
+  }, [nodes, edges, height, compact, !!onDragConnect, 라벨색])
 
   return <div ref={containerRef} className="ontology-graph-container" style={{ height }} />
 }
