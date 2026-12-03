@@ -23,6 +23,7 @@ import QuestionCard from './QuestionCard'
 import Icon from './Icon'
 import MermaidDiagram from './MermaidDiagram'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
+import { 허용_확장자, 허용된_파일인가 } from '../attachments'
 
 type Props = {
   // null이면 아직 서버에 만들어지지 않은 "새 대화" 초안 상태 — 클로드 앱처럼 첫 메시지를
@@ -51,18 +52,11 @@ function 인사말_생성(이름: string | null): string {
 const 예시_프롬프트_목록 = [
   '이번달 종료되는 사업은?',
   '사업단계별로 몇 건씩이야?',
-  '가나전자 사업을 완료 상태로 바꿔줘',
+  // 특정 회사명을 박아두면 그 사업이 없는 DB에서는 엉뚱한 답이 나온다 — 어느 데이터에서나
+  // 통하는 수정 예시로. 수정은 항상 확인 카드(ProposalCard)를 거쳐야 실제로 반영된다.
+  '종료일이 지난 사업의 진행률을 100%로 바꿔줘',
   '최근 계약된 사업 요약해줘',
 ]
-
-// 프로젝트 대화 시작 컴포저(ProjectPage.tsx)도 첨부 시 같은 형식 제한을 쓰도록 내보낸다.
-export const 허용_확장자 = '.csv,.xlsx,.xls,.pdf,.hwp,.hwpx,.docx,.pptx,.png,.jpg,.jpeg,.gif,.webp'
-const _허용_확장자_목록 = 허용_확장자.split(',')
-
-export function 허용된_파일인가(f: File): boolean {
-  const 이름 = f.name.toLowerCase()
-  return _허용_확장자_목록.some((ext) => 이름.endsWith(ext))
-}
 
 // 스크롤이 바닥에서 이만큼 이내면 "바닥을 보고 있는 중"으로 본다.
 const _바닥_허용_px = 80
@@ -77,7 +71,7 @@ function 저장된_모델_불러오기(): 모델선택 {
 
 // 클로드 앱처럼 여러 줄 코드블록마다 복사 버튼을 붙인다 — 스트리밍 도중에도(코드
 // 블록 자체가 완성됐다면) 바로 눌러 복사할 수 있다.
-function 코드블록({ children }: { children?: ReactNode }) {
+function CodeBlock({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLPreElement>(null)
   // react-markdown은 ```python 같은 펜스를 <pre><code className="language-python">으로 넘긴다.
   const 코드_요소 = isValidElement(children)
@@ -116,10 +110,10 @@ function 코드블록({ children }: { children?: ReactNode }) {
   )
 }
 
-const 마크다운_컴포넌트 = { pre: 코드블록 }
+const 마크다운_컴포넌트 = { pre: CodeBlock }
 
 // 클로드 앱의 '메시지 편집' 입력창 — 사용자 말풍선 자리에서 그대로 고쳐 다시 보낸다.
-function 사용자_메시지_편집기({
+function UserMessageEditor({
   초기값,
   비활성,
   onSubmit,
@@ -186,7 +180,7 @@ function 사용자_메시지_편집기({
 }
 
 // 답변 전체를 클로드 앱처럼 한 번에 복사 — 스트리밍이 끝난 완성된 메시지에만 붙인다.
-function 답변_복사_버튼({ text }: { text: string }) {
+function AnswerCopyButton({ text }: { text: string }) {
   const [복사됨, set복사됨] = useState(false)
 
   async function 복사() {
@@ -462,6 +456,9 @@ export default function ChatMain({
     초기_전송함_ref.current = true
     onInitialConsumed()
     보내기(초기_질문, 초기_파일)
+    // 기록 로딩이 끝나는 순간에만 판단한다 — 나머지 값은 그 시점의 것을 읽으면 충분하고,
+    // 한 번만 보내는 건 초기_전송함_ref가 보장한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading])
 
   // 파일을 채팅 화면 어디에나 끌어다 놓아 첨부한다(클로드 앱과 동일한 동작).
@@ -688,7 +685,7 @@ export default function ChatMain({
             if (편집중_index === i) {
               return (
                 <div key={i} className="bubble-row bubble-row-user">
-                  <사용자_메시지_편집기
+                  <UserMessageEditor
                     초기값={m.content}
                     비활성={isStreaming}
                     onSubmit={(값) => 편집_제출(i, 값)}
@@ -729,7 +726,7 @@ export default function ChatMain({
                 {m.content}
               </ReactMarkdown>
               <div className={`assistant-actions ${m.rating ? 'assistant-actions-rated' : ''}`}>
-                <답변_복사_버튼 text={m.content} />
+                <AnswerCopyButton text={m.content} />
                 {재생성_가능 && (
                   <button type="button" className="assistant-action-btn" onClick={재생성} title="다시 생성">
                     <Icon name="refresh" size={13} />

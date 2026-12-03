@@ -99,6 +99,17 @@ export function 단조_색상맵(고유값들: string[], 다크 = false): Record
   return 맵
 }
 
+// 좁은 차트(대시보드 3분할 등)에서 긴 범주 이름이 축 밖으로 잘리지 않도록 눈금 라벨만
+// 말줄임한다. 범주 값 자체(tickvals)는 원래 이름 그대로라 앞부분이 같은 두 이름이 한 막대로
+// 합쳐지지 않고, 전체 이름은 마우스를 올리면(hover) 보인다.
+export function 축_라벨_말줄임(값들: string[], 최대_글자 = 10) {
+  return {
+    tickmode: 'array' as const,
+    tickvals: 값들,
+    ticktext: 값들.map((v) => (v.length > 최대_글자 ? `${v.slice(0, 최대_글자 - 1)}…` : v)),
+  }
+}
+
 // 제목은 Plotly layout.title 대신 .chart-box 안의 커스텀 <h3>가 맡으므로, 상단
 // 여백(t)은 제목 공간이 아니라 그냥 숨쉴 틈만 남긴다.
 export function 차트_공통레이아웃(showlegend = false, 다크 = false) {

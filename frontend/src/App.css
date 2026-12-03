@@ -168,7 +168,14 @@
 .top-nav-tabs {
   display: flex;
   gap: 4px;
+  min-width: 0;
+  /* 아주 좁은 창에서만 마지막 수단으로 가로 스크롤 — 스크롤바는 보이지 않게. */
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.top-nav-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .top-nav-tab {
@@ -205,6 +212,33 @@
   font-size: 13px;
   color: var(--보조텍스트색);
   white-space: nowrap;
+}
+
+/* 창이 좁아지면 메뉴가 가로로 스크롤되며 스크롤바가 보였다 — 단계적으로 줄인다:
+   먼저 앱 제목을 숨기고 탭 여백을 줄이고, 더 좁으면 탭을 아이콘만 남긴다(이름은 툴팁). */
+@media (max-width: 1300px) {
+  .top-nav {
+    gap: 16px;
+    padding: 12px 16px;
+  }
+
+  .top-nav-title {
+    display: none;
+  }
+
+  .top-nav-tab {
+    padding: 8px 12px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .top-nav-tab {
+    padding: 8px 10px;
+  }
+
+  .top-nav-tab-label {
+    display: none;
+  }
 }
 
 /* ---------- 읽기전용 페이지 공용(대시보드/표/마일스톤) ---------- */
@@ -1541,6 +1575,8 @@
 .chat-input-row {
   position: relative;
   padding: 12px 20px 20px;
+  /* 입력창이 놓인 폭(오른쪽 좁은 패널 380px / 전체 탭)에 따라 배치를 바꾸기 위한 기준. */
+  container-type: inline-size;
 }
 
 .attached-file-chip {
@@ -1593,6 +1629,27 @@
 
 .chat-text-input.text-input:focus {
   outline: none;
+}
+
+/* 좁은 폭(오른쪽 채팅 패널 등)에서는 버튼들이 입력칸을 눌러 안내문이 줄바꿈되고
+   스크롤바가 생겼다 — 입력칸을 윗줄 전체로 올리고 버튼은 아랫줄(전송은 오른쪽 끝)에 둔다. */
+@container (max-width: 520px) {
+  .chat-input-controls {
+    flex-wrap: wrap;
+    align-items: center;
+    border-radius: 20px;
+    padding: 8px 8px 8px 12px;
+  }
+
+  .chat-text-input.text-input {
+    order: -1;
+    flex-basis: 100%;
+    padding: 6px 4px 4px;
+  }
+
+  .chat-input-controls .send-btn {
+    margin-left: auto;
+  }
 }
 
 .generated-file-chip {

@@ -12,6 +12,7 @@ import {
   차트_공통레이아웃,
   차트_글자색,
   사업단계_옵션,
+  축_라벨_말줄임,
 } from '../theme'
 
 export default function Dashboard({ 데이터_갱신_신호 = 0 }: { 데이터_갱신_신호?: number }) {
@@ -46,6 +47,7 @@ export default function Dashboard({ 데이터_갱신_신호 = 0 }: { 데이터_�
 
   const 구분_목록 = [...new Set(data.구분별_건수.map((d) => String(d.구분)))]
   const 구분_색상맵 = 단조_색상맵(구분_목록, 다크)
+  const 사업구분_이름 = data.사업구분별_건수.map((d) => String(d.사업구분)).reverse()
 
   return (
     <div className="page">
@@ -123,17 +125,19 @@ export default function Dashboard({ 데이터_갱신_신호 = 0 }: { 데이터_�
                 type: 'bar',
                 orientation: 'h',
                 x: data.사업구분별_건수.map((d) => d.건수).reverse(),
-                y: data.사업구분별_건수.map((d) => String(d.사업구분)).reverse(),
+                y: 사업구분_이름,
                 text: data.사업구분별_건수.map((d) => String(d.건수)).reverse(),
                 textposition: 'outside',
                 textfont: { color: 보조텍스트색, size: 11 },
+                cliponaxis: false,
+                hovertemplate: '%{y}: %{x}건<extra></extra>',
                 marker: { color: 전기블루 },
               },
             ]}
             layout={{
               ...레이아웃(),
               height: 260,
-              yaxis: { ...레이아웃().yaxis, showgrid: false },
+              yaxis: { ...레이아웃().yaxis, showgrid: false, ...축_라벨_말줄임(사업구분_이름) },
             }}
             config={{ displayModeBar: false, responsive: true }}
             style={{ width: '100%', height: '100%', flex: 1, minHeight: 0 }}

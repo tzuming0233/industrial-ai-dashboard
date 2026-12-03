@@ -29,7 +29,7 @@ function 상대_날짜(iso: string): string {
 type 응답_상태 = Record<string, { 수준: number; 메모: string }>
 
 // 진단 세션 목록 — 새 진단 시작, 과거 진단 열람/삭제, 2개 이상 선택해 비교.
-function 세션_목록_뷰({
+function SessionListView({
   세션_목록,
   onOpen,
   onCreate,
@@ -197,7 +197,7 @@ function 세션_목록_뷰({
 }
 
 // 레이어 1개 카드 — 4단(미착수/P1/P2/P3) 세그먼트, AI 개입 지점 참고, 메모.
-function 레이어_카드({
+function LayerCard({
   레이어,
   값,
   onChange,
@@ -265,7 +265,7 @@ function 레이어_카드({
 }
 
 // 진단 세션 1개 상세 — 레이어별 작성 + 레이더 차트 + 종합단계.
-function 세션_상세_뷰({
+function SessionDetailView({
   세션_id,
   레이어_목록,
   onBack,
@@ -434,7 +434,7 @@ function 세션_상세_뷰({
 
       <div className="ai-diag-layer-grid">
         {레이어_목록.map((레이어) => (
-          <레이어_카드
+          <LayerCard
             key={레이어.코드}
             레이어={레이어}
             값={응답[레이어.코드] ?? { 수준: 0, 메모: '' }}
@@ -459,7 +459,7 @@ function 수준_이름(레이어: AI진단_레이어 | undefined, 수준: number
 
 // 진단 여러 개 비교 — 레이더 겹쳐 보기 + 레이어별 비교 표. 백엔드 추가 호출 없이
 // 목록 조회 때 이미 받아둔 세션별 응답/종합단계를 그대로 쓴다.
-function 세션_비교_뷰({
+function SessionCompareView({
   세션_목록,
   선택_ids,
   레이어_목록,
@@ -651,7 +651,7 @@ export default function AiDiagnosis({ 데이터_갱신_신호 = 0 }: { 데이터
 
   if (비교_ids != null) {
     return (
-      <세션_비교_뷰
+      <SessionCompareView
         세션_목록={세션_목록}
         선택_ids={비교_ids}
         레이어_목록={레이어_목록}
@@ -662,7 +662,7 @@ export default function AiDiagnosis({ 데이터_갱신_신호 = 0 }: { 데이터
 
   if (선택_id != null) {
     return (
-      <세션_상세_뷰
+      <SessionDetailView
         세션_id={선택_id}
         레이어_목록={레이어_목록}
         갱신_신호={데이터_갱신_신호}
@@ -679,7 +679,7 @@ export default function AiDiagnosis({ 데이터_갱신_신호 = 0 }: { 데이터
   }
 
   return (
-    <세션_목록_뷰
+    <SessionListView
       세션_목록={세션_목록}
       onOpen={set선택_id}
       onCreate={생성}

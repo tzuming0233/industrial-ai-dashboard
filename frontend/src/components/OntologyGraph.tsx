@@ -51,6 +51,9 @@ export default function OntologyGraph({
   callbacksRef.current = { onNodeClick, onEdgeClick, onDragConnect }
   // vis-network는 캔버스에 직접 그려 CSS 변수를 못 읽으므로, 라벨색을 현재 모드에 맞춰 넘긴다.
   const 라벨색 = 차트_글자색(useDarkMode()).본문
+  // 콜백 자체는 callbacksRef로 최신 값을 읽으니, 그래프를 다시 만들 기준은 "드래그 연결을
+  // 쓰느냐"뿐이다 — 부모가 매 렌더 새 함수를 넘겨도 그래프가 재생성되지 않게.
+  const 드래그_연결_사용 = !!onDragConnect
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -79,7 +82,7 @@ export default function OntologyGraph({
         // 한글 라벨(locale/locales)은 vis-network 내부에서 "en" 로케일 존재를 전제하는
         // 폴백 코드가 있어(예: 닫기 버튼 aria-label) 커스텀 로케일을 통째로 지정하면
         // 그 폴백이 깨져 크래시로 이어진다 — 안전하게 기본 영어 라벨을 그대로 쓴다.
-        ...(onDragConnect
+        ...(드래그_연결_사용
           ? {
               manipulation: {
                 enabled: true,
@@ -105,7 +108,7 @@ export default function OntologyGraph({
     })
 
     return () => network.destroy()
-  }, [nodes, edges, height, compact, !!onDragConnect, 라벨색])
+  }, [nodes, edges, height, compact, 드래그_연결_사용, 라벨색])
 
   return <div ref={containerRef} className="ontology-graph-container" style={{ height }} />
 }

@@ -102,7 +102,7 @@ const _목록_줄_패턴 = {
 // 안전함) 글자를 투명하게 만든 뒤, 뒤에 색칠된 사본을 겹쳐서 타이핑하는 자리에서
 // 바로 [[링크]]/#태그/#제목이 눈에 띄게 만든다 — 커서·IME는 전부 textarea가
 // 실제로 처리하고, 뒤 레이어는 순수 시각 효과라 입력 동작에 관여하지 않는다.
-const 강조_에디터 = forwardRef<
+const HighlightEditor = forwardRef<
   강조_에디터_핸들,
   {
     value: string
@@ -110,7 +110,7 @@ const 강조_에디터 = forwardRef<
     placeholder?: string
     onDropFile?: (file: File) => void
   }
->(function 강조_에디터({ value, onChange, placeholder, onDropFile }, ref) {
+>(function HighlightEditor({ value, onChange, placeholder, onDropFile }, ref) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
   const [드래그중, set드래그중] = useState(false)
@@ -160,11 +160,14 @@ const 강조_에디터 = forwardRef<
     커서_설정(s + text.length, s + text.length)
   }
 
-  useImperativeHandle(
-    ref,
-    () => ({ 감싸기, 줄앞에_삽입, 커서에_삽입, 줄로_이동: (offset: number) => 커서_설정(offset, offset) }),
-    [value],
-  )
+  // 메서드들이 매 렌더의 value를 읽으므로 의존성 배열 없이 매번 최신 핸들로 교체한다
+  // (객체 하나 만드는 비용뿐이라 부담 없음).
+  useImperativeHandle(ref, () => ({
+    감싸기,
+    줄앞에_삽입,
+    커서에_삽입,
+    줄로_이동: (offset: number) => 커서_설정(offset, offset),
+  }))
 
   function 키다운(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return // 한글 자모 조합 중엔 아무 것도 가로채지 않는다.
@@ -898,7 +901,7 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
                 </div>
                 {첨부중 && <p className="typing-indicator">파일 업로드하는 중...</p>}
 
-                <강조_에디터
+                <HighlightEditor
                   ref={에디터ref}
                   value={내용_입력}
                   onChange={set내용_입력}

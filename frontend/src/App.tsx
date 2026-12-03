@@ -26,7 +26,8 @@ import ChatMain from './components/ChatMain'
 import ProjectForm from './components/ProjectForm'
 import ProjectPage from './components/ProjectPage'
 import Icon from './components/Icon'
-import TopNav, { type Tab, 탭_목록 } from './components/TopNav'
+import TopNav from './components/TopNav'
+import { type Tab, 탭_목록 } from './navTabs'
 
 // 새로고침해도 보던 탭 그대로 있도록 로컬에 기억해둔다.
 const _탭_저장키 = 'kpc-selected-tab'
