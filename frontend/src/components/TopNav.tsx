@@ -2,13 +2,10 @@ import Icon, { type IconName } from './Icon'
 import { 탭_목록, type Tab } from '../navTabs'
 
 const 탭_아이콘: Record<Tab, IconName> = {
+  홈: 'home',
   'AI 채팅': 'sparkles',
-  대시보드: 'chart',
-  일정: 'calendar-check',
-  '매출현황 표': 'table',
-  마일스톤: 'calendar',
+  사업: 'folder',
   위키: 'book',
-  '데이터 관리': 'edit',
   AI수준진단: 'gauge',
 }
 
