@@ -8,6 +8,7 @@ import {
   type 일정행,
 } from '../api'
 import Icon from '../components/Icon'
+import BusinessLink from '../components/BusinessLink'
 import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
 import NotifySettings from '../components/NotifySettings'
@@ -382,7 +383,9 @@ export default function Schedule({ 데이터_갱신_신호 = 0, 내_이름 = nul
                       <td>
                         <span className="schedule-category">{s.분류}</span>
                       </td>
-                      <td className="schedule-biz">{s.사업명}</td>
+                      <td className="schedule-biz">
+                        <BusinessLink id={s.사업_id}>{s.사업명}</BusinessLink>
+                      </td>
                       <td>{s.담당자 || '-'}</td>
                       <td className="schedule-actions">
                         {s.상태 !== '완료' && (

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { exportCsv, exportXlsx, getBusiness, type 사업행 } from '../api'
+import BusinessLink from '../components/BusinessLink'
 import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
 import StatusBadge from '../components/StatusBadge'
@@ -172,8 +173,12 @@ export default function RevenueTable({ 데이터_갱신_신호 = 0 }: { 데이�
             {표시_행.map((r) => (
               <tr key={r.id}>
                 <td>{r.구분}</td>
-                <td>{r.업체명}</td>
-                <td>{r.용역명}</td>
+                <td>
+                  <BusinessLink id={r.id}>{r.업체명}</BusinessLink>
+                </td>
+                <td>
+                  <BusinessLink id={r.id}>{r.용역명}</BusinessLink>
+                </td>
                 <td>{r.사업구분}</td>
                 <td>{r.담당자}</td>
                 <td>

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { getBusiness, getHistory, type 사업행, type 이력행 } from '../api'
+import BusinessLink from '../components/BusinessLink'
 import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
 import { useApiData } from '../hooks/useApiData'
@@ -236,7 +237,7 @@ export default function Milestone({ 데이터_갱신_신호 = 0 }: { 데이터_�
                 onMouseLeave={() => setHover((h) => (h === r.id ? null : h))}
               >
                 <div className="timeline-label" title={r.표시명}>
-                  {r.표시명}
+                  <BusinessLink id={r.id}>{r.표시명}</BusinessLink>
                 </div>
                 <div className="timeline-track">
                   <div
@@ -302,7 +303,9 @@ export default function Milestone({ 데이터_갱신_신호 = 0 }: { 데이터_�
                 const 지연 = r.dday < 0 && r.진행률_숫자 < 100
                 return (
                   <tr key={r.id} className={지연 ? 'row-delayed' : undefined}>
-                    <td>{r.표시명}</td>
+                    <td>
+                      <BusinessLink id={r.id}>{r.표시명}</BusinessLink>
+                    </td>
                     <td>{r.담당자}</td>
                     <td>
                       <StatusBadge value={r.사업단계} />

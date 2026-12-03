@@ -3533,3 +3533,618 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* ---------- 화면 전환 효과 ---------- */
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.main-pane .page,
+.detail-body {
+  animation: page-in 0.22s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-pane .page,
+  .detail-body {
+    animation: none;
+  }
+}
+
+.today-card,
+.detail-card,
+.metric-card {
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.today-card:hover,
+.detail-card:hover {
+  box-shadow: var(--그림자-raised);
+}
+
+.today-row {
+  transition: background 0.12s;
+  border-radius: 6px;
+}
+
+.today-row:hover {
+  background: var(--배경색);
+}
+
+/* ---------- 사업 이름 링크(상세로 들어가기) ---------- */
+
+.biz-link {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: color 0.12s, text-decoration-color 0.12s;
+}
+
+.biz-link:hover,
+.biz-link:focus-visible {
+  color: var(--남색-진하게);
+  text-decoration-color: currentColor;
+}
+
+.timeline-label .biz-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* ---------- 사업 상세 ---------- */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--보조텍스트색);
+  flex-wrap: wrap;
+}
+
+.breadcrumb button {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  border-radius: 5px;
+  font: inherit;
+  color: var(--보조텍스트색);
+  cursor: pointer;
+}
+
+.breadcrumb button:hover {
+  background: var(--배경색);
+  color: var(--남색-진하게);
+}
+
+.breadcrumb-current {
+  color: var(--본문색);
+  font-weight: 600;
+}
+
+.detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.detail-title-block {
+  min-width: 0;
+}
+
+.detail-company {
+  margin: 0;
+  font-size: 13px;
+  color: var(--보조텍스트색);
+}
+
+.detail-title {
+  margin: 2px 0 8px;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+.detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.detail-tag {
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--테두리색);
+  color: var(--보조텍스트색);
+}
+
+.detail-tag b {
+  font-weight: 600;
+  color: var(--본문색);
+}
+
+.detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding: 7px 14px;
+}
+
+.detail-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+  font-size: 12px;
+  color: var(--보조텍스트색);
+}
+
+.detail-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--테두리색);
+  border-radius: 8px;
+  background: var(--카드-배경);
+  color: var(--본문색);
+  cursor: pointer;
+}
+
+.detail-pager-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.detail-pager-btn:not(:disabled):hover {
+  border-color: var(--남색);
+  color: var(--남색-진하게);
+}
+
+.detail-pager-flip {
+  display: inline-flex;
+  transform: rotate(180deg);
+}
+
+.detail-pager-pos {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.detail-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--카드-배경);
+  border-radius: var(--radius-md);
+  box-shadow: var(--카드-그림자);
+  min-width: 0;
+}
+
+.detail-kpi-label {
+  font-size: 12px;
+  color: var(--보조텍스트색);
+}
+
+.detail-kpi-value {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-kpi-small {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.detail-kpi-sub {
+  font-size: 12px;
+  color: var(--보조텍스트색);
+}
+
+.detail-kpi-danger {
+  color: var(--엠버코랄);
+  font-weight: 600;
+}
+
+@keyframes meter-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.detail-meter {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--배경색);
+  overflow: hidden;
+}
+
+.detail-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--남색);
+  transform-origin: left;
+  animation: meter-grow 0.6s ease-out both;
+}
+
+.detail-meter-money {
+  background: #20c997;
+}
+
+.detail-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--테두리색);
+  overflow-x: auto;
+}
+
+.detail-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  font-size: 14px;
+  color: var(--보조텍스트색);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.detail-tab:hover {
+  color: var(--본문색);
+}
+
+.detail-tab-active {
+  color: var(--남색-진하게);
+  border-bottom-color: var(--남색);
+  font-weight: 600;
+}
+
+.detail-tab-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--배경색);
+  color: var(--보조텍스트색);
+}
+
+.detail-tab-active .detail-tab-count {
+  background: var(--남색-연하게);
+  color: var(--남색-진하게);
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.detail-card {
+  padding: 14px 16px;
+  background: var(--카드-배경);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--카드-그림자);
+  min-width: 0;
+}
+
+.detail-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.detail-card-head .chart-title {
+  margin: 0;
+}
+
+.detail-card-head .tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.detail-card-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.detail-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.detail-empty {
+  margin: 0;
+  padding: 10px 2px;
+  font-size: 13px;
+  color: var(--보조텍스트색);
+}
+
+.detail-pace {
+  font-size: 12.5px;
+  color: var(--보조텍스트색);
+}
+
+.detail-pace-late {
+  color: var(--엠버코랄);
+  font-weight: 600;
+}
+
+/* 사업 기간 막대 — 회색: 기간 경과, 파랑: 진행률, 점: 일정(상태별 색), 세로선: 오늘 */
+.period-track {
+  position: relative;
+  height: 26px;
+  margin: 22px 6px 6px;
+  border-radius: 8px;
+  background: var(--배경색);
+}
+
+.period-elapsed {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--보조텍스트색) 35%, transparent);
+  transform-origin: left;
+  animation: meter-grow 0.7s ease-out both;
+}
+
+.period-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  border-radius: 0 0 8px 8px;
+  background: var(--남색);
+  transform-origin: left;
+  animation: meter-grow 0.9s ease-out both;
+}
+
+.period-dot {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  margin: -7px 0 0 -6px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--카드-배경);
+  background: var(--남색);
+  cursor: pointer;
+  transition: transform 0.12s;
+  z-index: 2;
+}
+
+.period-dot:hover {
+  transform: scale(1.35);
+}
+
+.period-dot-완료 {
+  background: #20c997;
+}
+
+.period-dot-지연 {
+  background: var(--엠버코랄);
+}
+
+.period-dot-오늘 {
+  background: #f0a020;
+}
+
+.period-today {
+  position: absolute;
+  top: -18px;
+  bottom: -4px;
+  width: 0;
+  border-left: 2px dashed var(--엠버코랄);
+  z-index: 1;
+}
+
+.period-today span {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--엠버코랄);
+  white-space: nowrap;
+}
+
+.period-today-end span {
+  left: auto;
+  right: 4px;
+}
+
+.period-ends {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--보조텍스트색);
+  font-variant-numeric: tabular-nums;
+}
+
+.period-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.period-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.period-legend-elapsed {
+  background: color-mix(in srgb, var(--보조텍스트색) 35%, transparent);
+}
+
+.period-legend-progress {
+  background: var(--남색);
+}
+
+.period-legend .period-dot-legend {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--남색);
+}
+
+.detail-history-type {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--남색-연하게);
+  color: var(--남색-진하게);
+}
+
+.detail-history-text {
+  font-weight: 500;
+}
+
+.detail-row-done .today-name {
+  color: var(--보조텍스트색);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+
+.detail-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.detail-info-item dt {
+  font-size: 12px;
+  color: var(--보조텍스트색);
+}
+
+.detail-info-item dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.staff-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--테두리색);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.staff-avatar {
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--남색-연하게);
+  color: var(--남색-진하게);
+  font-weight: 700;
+}
+
+.history-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 18px;
+  border-left: 2px solid var(--테두리색);
+}
+
+.history-item {
+  position: relative;
+  padding: 2px 0 16px 10px;
+}
+
+.history-dot {
+  position: absolute;
+  left: -25px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--카드-배경);
+  border: 2px solid var(--남색);
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-lines {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 13px;
+}
+
+.history-lines li + li {
+  margin-top: 2px;
+}
