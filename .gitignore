@@ -1,11 +1,27 @@
+# 비밀값·운영 데이터 — 절대 커밋하지 않는다
 .env
 *.pem
 db/*.db
 db/*.bak
+
+# 가상환경·패키지·캐시 (다시 설치하면 생김)
 myenv/
+.venv/
+node_modules/
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# 빌드·배포 결과물 (deploy/package.sh가 만듦)
+frontend/dist/
+deploy/out/
+
+# 개인 도구 설정·로그
+.claude/
+.vscode/
 service/logs/
+
+# 저장소에 넣지 않는 개인 이미지
 assets/KPC EP_files/
 assets/images.jpg
 assets/istockphoto-858603344-612x612.jpg
