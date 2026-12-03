@@ -27,8 +27,7 @@ import ChatMain, { type 외부_채팅_요청 } from './components/ChatMain'
 import ProjectForm from './components/ProjectForm'
 import ProjectPage from './components/ProjectPage'
 import Icon from './components/Icon'
-import TopNav from './components/TopNav'
-import SubNav from './components/SubNav'
+import AppSidebar from './components/AppSidebar'
 import { type Tab, 사업_보기_목록, 옛_탭_위치, 탭_목록, 홈_보기_목록 } from './navTabs'
 import {
   type 위치,
@@ -44,6 +43,8 @@ import {
 const _탭_저장키 = 'kpc-selected-tab'
 const _홈_보기_저장키 = 'kpc-home-view'
 const _사업_보기_저장키 = 'kpc-business-view'
+const _도우미_저장키 = 'kpc-assistant'
+const _메뉴_저장키 = 'kpc-sidebar'
 
 // 처음 쓰는 사람은 '홈'(오늘 확인할 것)에서 시작한다. 예전 메뉴 이름이 저장돼 있으면 새 위치로 옮긴다.
 function 저장된_위치_불러오기(): 위치 {
@@ -89,9 +90,18 @@ function App() {
   const [위치값, set위치값] = useState<위치>(처음_위치)
   const { 탭, 홈: 홈보기, 사업: 사업보기 } = 위치값
   const main_ref = useRef<HTMLDivElement>(null)
-  // AI 채팅이 아닌 탭에서 오른쪽에 좁게 뜨는 채팅 패널을 접어둘 수 있게 — 접으면
-  // main-pane이 flex:1이라 자동으로 그 폭만큼 넓어진다(레이아웃 변경 없이 폭만 조정).
-  const [채팅_접힘, set채팅_접힘] = useState(false)
+  // AI 채팅이 아닌 화면의 오른쪽 'AI 도우미' 패널 — 업무 화면을 넓게 쓰도록 기본은 닫혀 있고,
+  // 오른쪽 아래 버튼·Ctrl+K·각 화면의 'AI에게 요청'으로 연다. 열고 닫은 상태는 기억한다.
+  const [채팅_접힘, set채팅_접힘] = useState(() => localStorage.getItem(_도우미_저장키) !== 'open')
+  // 왼쪽 메뉴를 아이콘만 남기고 접은 상태(사용자가 고른 값). AI 채팅 화면에서는 항상 접는다.
+  const [메뉴_접힘, set메뉴_접힘] = useState(() => localStorage.getItem(_메뉴_저장키) === 'collapsed')
+
+  useEffect(() => {
+    localStorage.setItem(_도우미_저장키, 채팅_접힘 ? 'closed' : 'open')
+  }, [채팅_접힘])
+  useEffect(() => {
+    localStorage.setItem(_메뉴_저장키, 메뉴_접힘 ? 'collapsed' : 'open')
+  }, [메뉴_접힘])
 
   useEffect(() => {
     localStorage.setItem(_탭_저장키, 탭)
@@ -274,10 +284,10 @@ function App() {
     }
   }, [인증됨, 데이터_갱신_신호])
 
-  function AI에게_요청(텍스트: string, 바로_보내기: boolean) {
+  const AI에게_요청 = useCallback((텍스트: string, 바로_보내기: boolean) => {
     set채팅_접힘(false)
     set외부_채팅_요청값((prev) => ({ 번호: (prev?.번호 ?? 0) + 1, 텍스트, 바로_보내기 }))
-  }
+  }, [])
 
   async function refreshConversations() {
     // 대화가 생기거나 지워지면 프로젝트별 대화 수도 달라지므로 함께 갱신한다.
@@ -364,8 +374,9 @@ function App() {
       const 키 = e.key.toLowerCase()
       if (키 === 'k') {
         e.preventDefault()
-        탭_바꾸기('AI 채팅')
-        set검색에_포커스할지(true)
+        // AI 채팅 화면에서는 대화 검색, 다른 화면에서는 오른쪽 AI 도우미를 열고 입력창으로.
+        if (위치_ref.current.탭 === 'AI 채팅') set검색에_포커스할지(true)
+        else AI에게_요청('', false)
       } else if (e.shiftKey && 키 === 'o') {
         e.preventDefault()
         탭_바꾸기('AI 채팅')
@@ -374,7 +385,7 @@ function App() {
     }
     document.addEventListener('keydown', 키다운)
     return () => document.removeEventListener('keydown', 키다운)
-  }, [인증됨, 프로젝트_폼, 탭_바꾸기])
+  }, [인증됨, 프로젝트_폼, 탭_바꾸기, AI에게_요청])
 
   async function onDelete(id: number) {
     try {
@@ -488,12 +499,23 @@ function App() {
   }
 
   const AI채팅_탭 = 탭 === 'AI 채팅'
+  // 사업 상세를 보는 중에 AI 도우미를 열면 '이 사업'을 바로 물어볼 수 있게 맨 위에 띄운다.
+  const 보는_사업 =
+    탭 === '사업' && 위치값.사업_id !== null ? (businesses.find((b) => b.id === 위치값.사업_id) ?? null) : null
+  const 도우미_열림 = !AI채팅_탭 && !채팅_접힘
 
   return (
     <div className="app-shell">
-      <TopNav
-        current={탭}
-        onChange={탭_바꾸기}
+      <AppSidebar
+        탭={탭}
+        홈={홈보기}
+        사업={사업보기}
+        상세_중={탭 === '사업' && 위치값.사업_id !== null}
+        접힘={메뉴_접힘 || AI채팅_탭}
+        onToggle={AI채팅_탭 ? undefined : () => set메뉴_접힘((v) => !v)}
+        onTab={탭_바꾸기}
+        onHome={(v) => 열기({ 탭: '홈', 홈: v })}
+        onBusiness={(v) => 열기({ 탭: '사업', 사업: v })}
         사용자_이름={내_이름}
         onLogout={로그아웃}
         일정_알림={일정_알림}
@@ -519,25 +541,15 @@ function App() {
           <div ref={main_ref} className={`main-pane ${탭 === '위키' ? '' : 'main-pane-scroll'}`}>
             <화면이동.Provider value={화면이동_값}>
             <Suspense fallback={<p className="page-loading">불러오는 중...</p>}>
-              {탭 === '홈' && (
-                <>
-                  <SubNav 목록={홈_보기_목록} 값={홈보기} onChange={(v) => 이동({ 홈: v })} 이름="홈 보기" />
-                  {홈보기 === '오늘' && (
-                    <Today
-                      데이터_갱신_신호={데이터_갱신_신호}
-                      내_이름={내_이름}
-                      onAskAI={AI에게_요청}
-                      onOpen={열기}
-                    />
-                  )}
-                  {홈보기 === '일정' && (
-                    <Schedule 데이터_갱신_신호={데이터_갱신_신호} 내_이름={내_이름} onAskAI={AI에게_요청} />
-                  )}
-                  {홈보기 === '통계' && <Dashboard 데이터_갱신_신호={데이터_갱신_신호} />}
-                </>
+              {탭 === '홈' && 홈보기 === '오늘' && (
+                <Today 데이터_갱신_신호={데이터_갱신_신호} 내_이름={내_이름} onAskAI={AI에게_요청} onOpen={열기} />
               )}
-              {탭 === '사업' && (
-                위치값.사업_id !== null ? (
+              {탭 === '홈' && 홈보기 === '일정' && (
+                <Schedule 데이터_갱신_신호={데이터_갱신_신호} 내_이름={내_이름} onAskAI={AI에게_요청} />
+              )}
+              {탭 === '홈' && 홈보기 === '통계' && <Dashboard 데이터_갱신_신호={데이터_갱신_신호} />}
+              {탭 === '사업' &&
+                (위치값.사업_id !== null ? (
                   <BusinessDetail
                     key={위치값.사업_id}
                     사업_id={위치값.사업_id}
@@ -551,13 +563,11 @@ function App() {
                   />
                 ) : (
                   <>
-                    <SubNav 목록={사업_보기_목록} 값={사업보기} onChange={(v) => 이동({ 사업: v })} 이름="사업 보기" />
                     {사업보기 === '매출 현황' && <RevenueTable 데이터_갱신_신호={데이터_갱신_신호} />}
                     {사업보기 === '타임라인' && <Milestone 데이터_갱신_신호={데이터_갱신_신호} />}
                     {사업보기 === '데이터 편집' && <DataManagement 데이터_갱신_신호={데이터_갱신_신호} />}
                   </>
-                )
-              )}
+                ))}
               {탭 === '위키' && <Notes 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === 'AI수준진단' && <AiDiagnosis 데이터_갱신_신호={데이터_갱신_신호} />}
             </Suspense>
@@ -566,24 +576,79 @@ function App() {
         )}
 
         {/* 탭을 옮겨도 스트리밍 중인 응답이 끊기지 않도록 ChatMain은 항상 마운트된 채로
-            유지하고, AI 채팅 탭에서는 넓게·다른 탭에서는 좁은 사이드 패널로만 보여준다.
-            그 좁은 패널은 접었다 펼 수 있고, 접으면 옆의 main-pane이 그만큼 넓어진다. */}
+            유지한다. AI 채팅 화면에서는 넓게, 다른 화면에서는 오른쪽 'AI 도우미' 패널로 —
+            닫으면 폭이 0이 될 뿐 대화는 그대로 남아 있다. */}
         <div
           className={`chat-panel ${
             AI채팅_탭 ? 'chat-panel-wide' : 채팅_접힘 ? 'chat-panel-collapsed' : 'chat-panel-narrow'
           }`}
+          aria-hidden={!AI채팅_탭 && 채팅_접힘 ? true : undefined}
         >
-          {!AI채팅_탭 && (
-            <button
-              type="button"
-              className="chat-panel-toggle"
-              onClick={() => set채팅_접힘((v) => !v)}
-              title={채팅_접힘 ? 'AI 채팅 펼치기' : 'AI 채팅 접기'}
-              aria-label={채팅_접힘 ? 'AI 채팅 펼치기' : 'AI 채팅 접기'}
-              aria-expanded={!채팅_접힘}
-            >
-              <Icon name="chevron" size={14} />
-            </button>
+          {도우미_열림 && (
+            <div className="assistant-head">
+              <span className="assistant-title">
+                <Icon name="sparkles" size={15} /> AI 도우미
+              </span>
+              <button
+                type="button"
+                className="assistant-icon-btn"
+                onClick={() => 탭_바꾸기('AI 채팅')}
+                title="AI 채팅 화면에서 크게 보기(대화 기록 포함)"
+                aria-label="AI 채팅 화면에서 크게 보기"
+              >
+                <Icon name="expand" size={15} />
+              </button>
+              <button
+                type="button"
+                className="assistant-icon-btn"
+                onClick={() => set채팅_접힘(true)}
+                title="AI 도우미 닫기"
+                aria-label="AI 도우미 닫기"
+              >
+                <Icon name="x" size={15} />
+              </button>
+            </div>
+          )}
+          {도우미_열림 && 보는_사업 && (
+            <div className="assistant-context">
+              <span className="assistant-context-label">보고 있는 사업</span>
+              <span className="assistant-context-name" title={`${보는_사업.업체명} · ${보는_사업.용역명}`}>
+                {보는_사업.용역명}
+              </span>
+              <div className="assistant-context-actions">
+                <button
+                  type="button"
+                  className="tag-chip"
+                  onClick={() =>
+                    AI에게_요청(
+                      `사업 id ${보는_사업.id} '${보는_사업.용역명}'(${보는_사업.업체명})의 현황을 진행률·수금·일정 위주로 요약해줘`,
+                      true,
+                    )
+                  }
+                >
+                  현황 요약
+                </button>
+                <button
+                  type="button"
+                  className="tag-chip"
+                  onClick={() =>
+                    AI에게_요청(
+                      `사업 id ${보는_사업.id} '${보는_사업.용역명}'(${보는_사업.업체명})의 지연·다가오는 일정을 점검하고 지금 챙길 것을 알려줘`,
+                      true,
+                    )
+                  }
+                >
+                  일정 점검
+                </button>
+                <button
+                  type="button"
+                  className="tag-chip"
+                  onClick={() => AI에게_요청(`사업 id ${보는_사업.id} '${보는_사업.용역명}'에 대해 `, false)}
+                >
+                  직접 묻기
+                </button>
+              </div>
+            </div>
           )}
           {AI채팅_탭 && 보는_프로젝트_id !== null && (
             <ProjectPage
@@ -630,6 +695,19 @@ function App() {
           </div>
         </div>
       </div>
+
+      {!AI채팅_탭 && 채팅_접힘 && (
+        <button
+          type="button"
+          className="assistant-fab"
+          onClick={() => AI에게_요청('', false)}
+          title="AI 도우미 열기 (Ctrl+K)"
+        >
+          <Icon name="sparkles" size={17} />
+          <span>AI 도우미</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+      )}
 
       {프로젝트_폼 && (
         <ProjectForm

@@ -85,6 +85,7 @@ export default function RevenueTable({ 데이터_갱신_신호 = 0 }: { 데이�
   return (
     <div className="page">
       {error && <LoadError message={`최신 데이터로 갱신하지 못했습니다. ${error}`} onRetry={다시_시도} />}
+      <h2 className="page-title">매출 현황</h2>
       <input
         className="text-input"
         placeholder="업체명·용역명 검색 (예: 한국공대, 스마트공장)"

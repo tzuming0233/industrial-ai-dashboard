@@ -476,7 +476,8 @@ export default function ChatMain({
       보내기(외부_요청.텍스트, null)
       return
     }
-    setInputText(외부_요청.텍스트)
+    // 빈 텍스트는 'AI 도우미 열기(Ctrl+K)' — 쓰던 입력은 두고 커서만 옮긴다.
+    if (외부_요청.텍스트) setInputText(외부_요청.텍스트)
     // 입력값이 반영된 다음 프레임에 커서를 끝으로 — rAF는 탭이 가려져 있으면 멈추므로 setTimeout.
     window.setTimeout(() => {
       const el = textareaRef.current

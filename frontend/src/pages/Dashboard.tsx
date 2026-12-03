@@ -52,6 +52,7 @@ export default function Dashboard({ 데이터_갱신_신호 = 0 }: { 데이터_�
   return (
     <div className="page">
       {error && <LoadError message={`최신 데이터로 갱신하지 못했습니다. ${error}`} onRetry={다시_시도} />}
+      <h2 className="page-title">사업 통계</h2>
       <div className="metric-row">
         <MetricCard label="전체 건수" value={String(data.전체_건수)} icon="folder" />
         <MetricCard label="사업구분 수" value={String(data.사업구분_수)} icon="network" />
