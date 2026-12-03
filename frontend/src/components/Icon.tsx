@@ -33,6 +33,7 @@ export type IconName =
   | 'thumbs-down'
   | 'gauge'
   | 'bell'
+  | 'home'
   | 'calendar-check'
 
 const paths: Record<IconName, ReactNode> = {
@@ -53,6 +54,7 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M3.5 9.5h17M8 3v3.5M16 3v3.5M9 14.8l2.2 2.2 4-4.2" />
     </>
   ),
+  home: <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z" />,
   bell: (
     <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0" />
   ),

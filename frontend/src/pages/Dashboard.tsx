@@ -1,8 +1,7 @@
 import Plot from 'react-plotly.js'
-import { getDashboardSummary, getScheduleAlerts, type 일정_알림 } from '../api'
+import { getDashboardSummary } from '../api'
 import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
-import StatusBadge from '../components/StatusBadge'
 import { useApiData } from '../hooks/useApiData'
 import {
   useDarkMode,
@@ -15,53 +14,9 @@ import {
   축_라벨_말줄임,
 } from '../theme'
 
-// 대시보드 맨 위 '다가오는 일정' 카드 — 지연된 것부터, 최대 6건만 보여주고 나머지는 일정 탭으로.
-function ScheduleAlertCard({ 알림, onOpenSchedule }: { 알림: 일정_알림; onOpenSchedule?: () => void }) {
-  const 목록 = [...알림.지연, ...알림.다가오는]
-  return (
-    <div className="schedule-alert-card">
-      <div className="schedule-alert-head">
-        <h3 className="chart-title">다가오는 일정</h3>
-        <span className="schedule-sub">
-          지연 {알림.지연.length}건 · 7일 이내 {알림.다가오는.length}건
-        </span>
-        {onOpenSchedule && (
-          <button type="button" className="btn btn-secondary schedule-alert-more" onClick={onOpenSchedule}>
-            일정 탭에서 보기
-          </button>
-        )}
-      </div>
-      {목록.length === 0 ? (
-        <p className="schedule-sub">지연되었거나 7일 안에 다가오는 일정이 없습니다.</p>
-      ) : (
-        <ul className="schedule-alert-list">
-          {목록.slice(0, 6).map((s) => (
-            <li key={s.id} className={s.상태 === '지연' ? 'schedule-alert-late' : undefined}>
-              <span className={`schedule-dday schedule-dday-${s.상태}`}>
-                {s.D_day === 0 ? '오늘' : s.D_day > 0 ? `D-${s.D_day}` : `${-s.D_day}일 지남`}
-              </span>
-              <span className="schedule-name">{s.일정명}</span>
-              <span className="schedule-biz">{s.사업명}</span>
-              <span className="schedule-sub">{s.담당자 || ''}</span>
-            </li>
-          ))}
-          {목록.length > 6 && <li className="schedule-sub">외 {목록.length - 6}건</li>}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-export default function Dashboard({
-  데이터_갱신_신호 = 0,
-  onOpenSchedule,
-}: {
-  데이터_갱신_신호?: number
-  onOpenSchedule?: () => void
-}) {
+// 홈 > 통계 — 숫자와 차트만. 매일 확인할 일정·마감 임박 사업은 홈 > 오늘로 옮겼다.
+export default function Dashboard({ 데이터_갱신_신호 = 0 }: { 데이터_갱신_신호?: number }) {
   const { data, error, loading, 다시_시도 } = useApiData(getDashboardSummary, 데이터_갱신_신호)
-  // 일정 알림은 보조 정보 — 실패해도 대시보드 본문은 그대로 보여준다.
-  const { data: 일정알림 } = useApiData(getScheduleAlerts, 데이터_갱신_신호)
   const 다크 = useDarkMode()
   const 보조텍스트색 = 차트_글자색(다크).보조
   const 레이아웃 = (showlegend = false) => 차트_공통레이아웃(showlegend, 다크)
@@ -97,43 +52,6 @@ export default function Dashboard({
   return (
     <div className="page">
       {error && <LoadError message={`최신 데이터로 갱신하지 못했습니다. ${error}`} onRetry={다시_시도} />}
-      {일정알림 && <ScheduleAlertCard 알림={일정알림} onOpenSchedule={onOpenSchedule} />}
-      {data.마감임박.length === 0 ? (
-        <div className="alert alert-success">30일 이내 마감 임박 사업이 없습니다.</div>
-      ) : (
-        <>
-          <div className="alert alert-warning">
-            마감 임박 {data.마감임박.length}건 (진행률 100% 미달 사업 중 종료일 30일 이내 또는 기한 초과)
-          </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>업체명</th>
-                  <th>용역명</th>
-                  <th>종료일</th>
-                  <th className="num">D-day</th>
-                  <th>사업단계</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.마감임박.map((row, i) => (
-                  <tr key={i}>
-                    <td>{row.업체명}</td>
-                    <td>{row.용역명}</td>
-                    <td>{row.종료일}</td>
-                    <td className="num">{row['D-day']}</td>
-                    <td>
-                      <StatusBadge value={row.사업단계} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-
       <div className="metric-row">
         <MetricCard label="전체 건수" value={String(data.전체_건수)} icon="folder" />
         <MetricCard label="사업구분 수" value={String(data.사업구분_수)} icon="network" />

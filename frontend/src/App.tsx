@@ -28,21 +28,45 @@ import ProjectForm from './components/ProjectForm'
 import ProjectPage from './components/ProjectPage'
 import Icon from './components/Icon'
 import TopNav from './components/TopNav'
-import { type Tab, 탭_목록 } from './navTabs'
+import SubNav from './components/SubNav'
+import {
+  type Tab,
+  type 사업_보기,
+  type 홈_보기,
+  사업_보기_목록,
+  옛_탭_위치,
+  탭_목록,
+  홈_보기_목록,
+} from './navTabs'
 
-// 새로고침해도 보던 탭 그대로 있도록 로컬에 기억해둔다.
+// 새로고침해도 보던 탭(과 그 안의 보기) 그대로 있도록 로컬에 기억해둔다.
 const _탭_저장키 = 'kpc-selected-tab'
+const _홈_보기_저장키 = 'kpc-home-view'
+const _사업_보기_저장키 = 'kpc-business-view'
 
-function 저장된_탭_불러오기(): Tab {
-  const 저장값 = localStorage.getItem(_탭_저장키)
-  return (탭_목록 as string[]).includes(저장값 ?? '') ? (저장값 as Tab) : 'AI 채팅'
+// 처음 쓰는 사람은 '홈'(오늘 확인할 것)에서 시작한다. 예전 메뉴 이름이 저장돼 있으면 새 위치로 옮긴다.
+function 저장된_위치_불러오기(): { 탭: Tab; 홈: 홈_보기; 사업: 사업_보기 } {
+  const 저장값 = localStorage.getItem(_탭_저장키) ?? ''
+  const 홈값 = localStorage.getItem(_홈_보기_저장키) ?? ''
+  const 사업값 = localStorage.getItem(_사업_보기_저장키) ?? ''
+  const 위치 = {
+    탭: (탭_목록 as string[]).includes(저장값) ? (저장값 as Tab) : '홈',
+    홈: (홈_보기_목록 as string[]).includes(홈값) ? (홈값 as 홈_보기) : '오늘',
+    사업: (사업_보기_목록 as string[]).includes(사업값) ? (사업값 as 사업_보기) : '매출 현황',
+  }
+  const 옛 = 옛_탭_위치[저장값]
+  if (옛) return { 탭: 옛.탭, 홈: 옛.홈 ?? 위치.홈, 사업: 옛.사업 ?? 위치.사업 }
+  return 위치
 }
+
+const _처음_위치 = 저장된_위치_불러오기()
 
 // plotly.js가 커서(gzip 1MB+) 기본 탭(AI 채팅)에서는 안 실리도록 차트 페이지만 지연 로드한다.
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const RevenueTable = lazy(() => import('./pages/RevenueTable'))
 const Milestone = lazy(() => import('./pages/Milestone'))
 const Schedule = lazy(() => import('./pages/Schedule'))
+const Today = lazy(() => import('./pages/Today'))
 const Notes = lazy(() => import('./pages/Notes'))
 const DataManagement = lazy(() => import('./pages/DataManagement'))
 const AiDiagnosis = lazy(() => import('./pages/AiDiagnosis'))
@@ -54,14 +78,24 @@ function App() {
   const [이름_입력, set이름_입력] = useState('')
   const [비밀번호, set비밀번호] = useState('')
   const [로그인에러, set로그인에러] = useState('')
-  const [탭, set탭] = useState<Tab>(저장된_탭_불러오기)
+  const [탭, set탭] = useState<Tab>(_처음_위치.탭)
+  const [홈보기, set홈보기] = useState<홈_보기>(_처음_위치.홈)
+  const [사업보기, set사업보기] = useState<사업_보기>(_처음_위치.사업)
   // AI 채팅이 아닌 탭에서 오른쪽에 좁게 뜨는 채팅 패널을 접어둘 수 있게 — 접으면
   // main-pane이 flex:1이라 자동으로 그 폭만큼 넓어진다(레이아웃 변경 없이 폭만 조정).
   const [채팅_접힘, set채팅_접힘] = useState(false)
 
   useEffect(() => {
     localStorage.setItem(_탭_저장키, 탭)
-  }, [탭])
+    localStorage.setItem(_홈_보기_저장키, 홈보기)
+    localStorage.setItem(_사업_보기_저장키, 사업보기)
+  }, [탭, 홈보기, 사업보기])
+
+  function 열기(위치: { 탭: Tab; 홈?: 홈_보기; 사업?: 사업_보기 }) {
+    set탭(위치.탭)
+    if (위치.홈) set홈보기(위치.홈)
+    if (위치.사업) set사업보기(위치.사업)
+  }
 
   const [conversations, setConversations] = useState<대화[]>([])
   const [businesses, setBusinesses] = useState<사업행[]>([])
@@ -421,7 +455,7 @@ function App() {
         사용자_이름={내_이름}
         onLogout={로그아웃}
         일정_알림={일정_알림}
-        onOpenSchedule={() => set탭('일정')}
+        onOpenSchedule={() => 열기({ 탭: '홈', 홈: '오늘' })}
       />
       <div className="app-body">
         {AI채팅_탭 ? (
@@ -442,16 +476,32 @@ function App() {
         ) : (
           <div className={`main-pane ${탭 === '위키' ? '' : 'main-pane-scroll'}`}>
             <Suspense fallback={<p className="page-loading">불러오는 중...</p>}>
-              {탭 === '대시보드' && (
-                <Dashboard 데이터_갱신_신호={데이터_갱신_신호} onOpenSchedule={() => set탭('일정')} />
+              {탭 === '홈' && (
+                <>
+                  <SubNav 목록={홈_보기_목록} 값={홈보기} onChange={set홈보기} 이름="홈 보기" />
+                  {홈보기 === '오늘' && (
+                    <Today
+                      데이터_갱신_신호={데이터_갱신_신호}
+                      내_이름={내_이름}
+                      onAskAI={AI에게_요청}
+                      onOpen={열기}
+                    />
+                  )}
+                  {홈보기 === '일정' && (
+                    <Schedule 데이터_갱신_신호={데이터_갱신_신호} 내_이름={내_이름} onAskAI={AI에게_요청} />
+                  )}
+                  {홈보기 === '통계' && <Dashboard 데이터_갱신_신호={데이터_갱신_신호} />}
+                </>
               )}
-              {탭 === '일정' && (
-                <Schedule 데이터_갱신_신호={데이터_갱신_신호} 내_이름={내_이름} onAskAI={AI에게_요청} />
+              {탭 === '사업' && (
+                <>
+                  <SubNav 목록={사업_보기_목록} 값={사업보기} onChange={set사업보기} 이름="사업 보기" />
+                  {사업보기 === '매출 현황' && <RevenueTable 데이터_갱신_신호={데이터_갱신_신호} />}
+                  {사업보기 === '타임라인' && <Milestone 데이터_갱신_신호={데이터_갱신_신호} />}
+                  {사업보기 === '데이터 편집' && <DataManagement 데이터_갱신_신호={데이터_갱신_신호} />}
+                </>
               )}
-              {탭 === '매출현황 표' && <RevenueTable 데이터_갱신_신호={데이터_갱신_신호} />}
-              {탭 === '마일스톤' && <Milestone 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === '위키' && <Notes 데이터_갱신_신호={데이터_갱신_신호} />}
-              {탭 === '데이터 관리' && <DataManagement 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === 'AI수준진단' && <AiDiagnosis 데이터_갱신_신호={데이터_갱신_신호} />}
             </Suspense>
           </div>

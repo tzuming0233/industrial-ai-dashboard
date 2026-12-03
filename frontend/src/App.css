@@ -3289,68 +3289,6 @@
   margin-top: 10px;
 }
 
-/* 대시보드 맨 위 '다가오는 일정' 카드 */
-.schedule-alert-card {
-  padding: 14px 16px;
-  background: var(--카드-배경);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--카드-그림자);
-}
-
-.schedule-alert-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-
-.schedule-alert-head .chart-title {
-  margin: 0;
-}
-
-.schedule-alert-more {
-  margin-left: auto;
-  font-size: 12px;
-  padding: 5px 12px;
-}
-
-.schedule-alert-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.schedule-alert-list li {
-  display: grid;
-  grid-template-columns: 72px minmax(120px, 1.2fr) minmax(120px, 2fr) auto;
-  gap: 12px;
-  align-items: baseline;
-  padding: 7px 4px;
-  font-size: 13px;
-  border-top: 1px solid var(--테두리색);
-}
-
-.schedule-alert-list li .schedule-sub {
-  margin: 0;
-}
-
-.schedule-alert-list .schedule-biz {
-  white-space: nowrap;
-}
-
-@media (max-width: 720px) {
-  .schedule-alert-list li {
-    grid-template-columns: 64px 1fr;
-  }
-  .schedule-alert-list li .schedule-biz,
-  .schedule-alert-list li .schedule-sub {
-    grid-column: 2;
-  }
-}
-
 /* 일정 탭의 메일 알림 설정 패널 */
 .notify-panel {
   padding: 14px 16px;
@@ -3409,4 +3347,189 @@
   .notify-ok {
     color: #3fd9ab;
   }
+}
+
+/* 메뉴 안의 보기 전환 줄(홈·사업) — 아래 .page와 같은 좌우 여백, 위아래는 붙여서 한 덩어리로 보이게. */
+.subnav {
+  padding: 16px 24px 0;
+}
+
+.subnav + .page {
+  padding-top: 14px;
+}
+
+/* ---------- 홈 > 오늘 ---------- */
+
+.today-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.today-late {
+  color: var(--엠버코랄);
+  font-weight: 600;
+}
+
+.today-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.today-card {
+  padding: 14px 16px 6px;
+  background: var(--카드-배경);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--카드-그림자);
+  min-width: 0;
+}
+
+.today-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.today-card-head .chart-title {
+  margin: 0;
+}
+
+.today-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--남색-진하게);
+  cursor: pointer;
+}
+
+.today-more:hover {
+  background: var(--남색-연하게);
+}
+
+.today-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.today-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 2px;
+  border-top: 1px solid var(--테두리색);
+  min-width: 0;
+}
+
+.today-row-more {
+  justify-content: center;
+}
+
+.today-dday {
+  flex: 0 0 64px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--보조텍스트색);
+}
+
+.today-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.today-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.today-sub {
+  font-size: 12px;
+  color: var(--보조텍스트색);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 줄마다 버튼이 늘 보이면 화면이 복잡해 보여서, 마우스를 올리거나 키보드로 들어왔을 때만 보인다. */
+.today-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.today-row:hover .today-actions,
+.today-row:focus-within .today-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .today-actions {
+    opacity: 1;
+  }
+}
+
+.today-badge {
+  flex-shrink: 0;
+}
+
+.today-empty {
+  padding: 18px 4px 14px;
+  font-size: 13px;
+  color: var(--보조텍스트색);
+  border-top: 1px solid var(--테두리색);
+}
+
+.today-empty p {
+  margin: 0 0 10px;
+}
+
+.today-ask-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--보조텍스트색);
+}
+
+.today-ask-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.today-stats-link {
+  align-self: flex-start;
+}
+
+.today-dday.schedule-dday-지연 {
+  color: var(--엠버코랄);
+}
+
+.today-dday.schedule-dday-오늘 {
+  color: var(--남색-진하게);
+}
+
+.today-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
