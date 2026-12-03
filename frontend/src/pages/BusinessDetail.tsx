@@ -361,7 +361,7 @@ function Overview({
                 onClick={() => onChangeView('일정')}
               />
             ))}
-            <div className={`period-today ${경과 > 85 ? 'period-today-end' : ''}`} style={{ left: `${경과}%` }}>
+            <div className={`period-today ${(경과 ?? 0) > 85 ? 'period-today-end' : ''}`} style={{ left: `${경과}%` }}>
               <span>오늘</span>
             </div>
           </div>
