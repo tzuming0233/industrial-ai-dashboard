@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addOntologyRelationDirect,
   createNote,
@@ -12,7 +12,9 @@ import {
   type 사업행,
   type 온톨로지_관계,
   type 온톨로지_노드,
+  오류_메시지,
 } from '../api'
+import LoadError from './LoadError'
 import OntologyGraph, { type 그래프_노드, type 그래프_엣지 } from './OntologyGraph'
 import OntologyGraph3D from './OntologyGraph3D'
 import Icon from './Icon'
@@ -62,7 +64,7 @@ export default function OntologyView({ 데이터_갱신_신호, onOpenNote, 프�
   const [노트_생성중, set노트_생성중] = useState(false)
   const [보기_모드, set보기_모드] = useState<'2d' | '3d'>('2d')
 
-  async function 새로고침() {
+  const 새로고침 = useCallback(async () => {
     const [biz, n, r] = await Promise.all([
       프로젝트_id != null ? Promise.resolve([]) : getBusiness(),
       getOntologyNodes(프로젝트_id),
@@ -71,20 +73,27 @@ export default function OntologyView({ 데이터_갱신_신호, onOpenNote, 프�
     setBusinesses(biz)
     setNodes(n)
     setRelations(r)
-  }
+  }, [프로젝트_id])
 
+  // 처음 열 때, 프로젝트가 바뀔 때, AI 채팅이 데이터를 바꿨다는 신호가 올 때 다시 불러온다.
+  // (예전엔 신호로 인한 갱신의 실패를 아무도 받지 않아 '처리 안 된 오류' 토스트로만 떴다.)
+  const [불러오기_오류, set불러오기_오류] = useState<string | null>(null)
   useEffect(() => {
-    새로고침().finally(() => setLoading(false))
-  }, [])
-
-  const 첫_렌더_완료 = useRef(false)
-  useEffect(() => {
-    if (!첫_렌더_완료.current) {
-      첫_렌더_완료.current = true
-      return
-    }
+    let 취소됨 = false
     새로고침()
-  }, [데이터_갱신_신호])
+      .then(() => {
+        if (!취소됨) set불러오기_오류(null)
+      })
+      .catch((e) => {
+        if (!취소됨) set불러오기_오류(오류_메시지(e))
+      })
+      .finally(() => {
+        if (!취소됨) setLoading(false)
+      })
+    return () => {
+      취소됨 = true
+    }
+  }, [새로고침, 데이터_갱신_신호])
 
   const 사업_라벨_목록 = useMemo(
     () =>
@@ -281,6 +290,22 @@ export default function OntologyView({ 데이터_갱신_신호, onOpenNote, 프�
   }
 
   if (loading) return <p className="page-loading">불러오는 중...</p>
+  if (불러오기_오류 && nodes.length === 0) {
+    return (
+      <div className="page">
+        <LoadError
+          message={`지식 그래프를 불러오지 못했습니다. ${불러오기_오류}`}
+          onRetry={() => {
+            setLoading(true)
+            새로고침()
+              .then(() => set불러오기_오류(null))
+              .catch((e) => set불러오기_오류(오류_메시지(e)))
+              .finally(() => setLoading(false))
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="page">

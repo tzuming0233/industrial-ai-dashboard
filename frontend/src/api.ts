@@ -2,29 +2,89 @@ import { fetchEventSource } from '@microsoft/fetch-event-source'
 
 export const API_BASE = import.meta.env.VITE_API_BASE_URL as string
 
+// 서버가 준 상태 코드를 함께 들고 다니는 오류 — 화면에서는 message(서버의 detail)를 그대로
+// 보여주고, 401처럼 상태에 따라 다르게 다뤄야 할 때 status를 본다.
+export class API오류 extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'API오류'
+    this.status = status
+  }
+}
+
+// 로그인 세션이 만료되면(다른 기기에서 로그아웃, 서버 재시작 등) 어느 화면에서 호출했든
+// App이 로그인 화면으로 돌아가도록 전역 이벤트로 알린다.
+export const 세션_만료_이벤트 = 'kpc:session-expired'
+
+const _상태_기본_메시지: Record<number, string> = {
+  401: '로그인이 필요합니다.',
+  403: '권한이 없습니다.',
+  404: '요청한 항목을 찾을 수 없습니다.',
+  413: '파일이 너무 큽니다.',
+  500: '서버 내부 오류가 발생했습니다.',
+  502: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+  503: '서버가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해 주세요.',
+}
+
+// FastAPI 오류 응답 본문({detail: string} 또는 422의 {detail: [{msg}]})에서 사람이 읽을 메시지를 꺼낸다.
+async function _오류_메시지_추출(res: Response): Promise<string> {
+  const 기본 = _상태_기본_메시지[res.status] ?? `요청이 실패했습니다 (${res.status})`
+  try {
+    const body = await res.json()
+    const detail = body?.detail
+    if (typeof detail === 'string' && detail) return detail
+    if (Array.isArray(detail)) {
+      const 메시지들 = detail.map((d) => (typeof d?.msg === 'string' ? d.msg : '')).filter(Boolean)
+      if (메시지들.length) return 메시지들.join(' / ')
+    }
+  } catch {
+    // JSON이 아닌 오류 응답(프록시 502 HTML 등) — 상태 코드 기본 메시지로.
+  }
+  return 기본
+}
+
+// 응답이 실패면 API오류로 바꿔 던진다. 로그인/회원가입 요청 자체의 401(비밀번호 불일치)은
+// 세션 만료가 아니므로 세션_만료_알림=false로 부른다.
+async function _응답_확인(res: Response, 세션_만료_알림 = true): Promise<void> {
+  if (res.ok) return
+  if (res.status === 401 && 세션_만료_알림) window.dispatchEvent(new Event(세션_만료_이벤트))
+  throw new API오류(res.status, await _오류_메시지_추출(res))
+}
+
+// fetch 자체가 실패(서버 꺼짐, 네트워크 끊김)하면 브라우저는 영어 'Failed to fetch'만 준다.
+async function _fetch(input: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init)
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new API오류(0, '서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요.')
+  }
+}
+
+export function 오류_메시지(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await _fetch(`${API_BASE}${path}`, {
     ...options,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...options.headers },
   })
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  await _응답_확인(res)
   return res.json()
 }
 
-// 회원가입/로그인은 실패 사유(이름 중복 409, 비밀번호 불일치 401 등)를 화면에
-// 그대로 보여줘야 해서, 공용 api()가 버리는 응답 본문의 detail을 직접 읽는다.
+// 회원가입/로그인은 실패 사유(이름 중복 409, 비밀번호 불일치 401 등)를 화면에 그대로 보여준다.
 async function _인증_요청(path: string, 이름: string, 비밀번호: string): Promise<{ ok: boolean; 이름: string }> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await _fetch(`${API_BASE}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ 이름, 비밀번호 }),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    throw new Error(body?.detail || `${res.status} ${res.statusText}`)
-  }
+  await _응답_확인(res, false)
   return res.json()
 }
 
@@ -309,13 +369,13 @@ export const addStaffing = (사업_id: number, 이름: string, 역할: string) =
 export const deleteStaffing = (id: number) => api<{ ok: boolean }>(`/api/staffing/${id}`, { method: 'DELETE' })
 
 export async function exportXlsx(행: Record<string, unknown>[], 파일명: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/export/xlsx`, {
+  const res = await _fetch(`${API_BASE}/api/export/xlsx`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ 행 }),
   })
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  await _응답_확인(res)
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -353,8 +413,8 @@ export const fileDownloadUrl = (id: number) => `${API_BASE}/api/files/${id}`
 // 크로스 오리진이라) 새 탭 열람으로만 동작하고 다운로드가 안 될 수 있다 —
 // exportXlsx/exportCsv와 같은 방식으로 fetch해 blob으로 직접 저장한다.
 export async function downloadGeneratedFile(id: number, 파일명: string): Promise<void> {
-  const res = await fetch(fileDownloadUrl(id), { credentials: 'include' })
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  const res = await _fetch(fileDownloadUrl(id), { credentials: 'include' })
+  await _응답_확인(res)
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -367,12 +427,12 @@ export async function downloadGeneratedFile(id: number, 파일명: string): Prom
 export async function uploadNoteAttachment(file: File): Promise<생성_파일> {
   const form = new FormData()
   form.append('file', file)
-  const res = await fetch(`${API_BASE}/api/notes/attachments`, {
+  const res = await _fetch(`${API_BASE}/api/notes/attachments`, {
     method: 'POST',
     credentials: 'include',
     body: form,
   })
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  await _응답_확인(res)
   return res.json()
 }
 
@@ -407,7 +467,7 @@ function _스트림_요청(path: string, form: FormData, handlers: 스트림_핸
     openWhenHidden: true,
     signal,
     async onopen(res) {
-      if (!res.ok) throw new Error(`서버 응답 오류: ${res.status}`)
+      await _응답_확인(res)
     },
     onmessage(ev) {
       if (ev.event === 'token') handlers.onToken((JSON.parse(ev.data) as { text: string }).text)
@@ -416,7 +476,9 @@ function _스트림_요청(path: string, form: FormData, handlers: 스트림_핸
       else if (ev.event === 'error') handlers.onError((JSON.parse(ev.data) as { message: string }).message)
     },
     onerror(err) {
-      handlers.onError(err instanceof Error ? err.message : String(err))
+      handlers.onError(
+        err instanceof TypeError ? '서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요.' : 오류_메시지(err),
+      )
       throw err // fetch-event-source의 무한 재시도를 막는다 — 채팅 요청은 1회성이라 재시도 불필요.
     },
   })
@@ -506,25 +568,15 @@ export type 프로젝트_상세 = {
   대화: 대화[]
 }
 
-// 프로젝트 폼은 서버가 주는 구체적인 오류(용량 초과, 이름 비어있음 등)를 그대로 보여줘야
-// 해서, api()처럼 상태 코드만 던지지 않고 응답의 detail을 메시지로 꺼낸다.
+// 프로젝트 요청은 FormData(지식 파일 업로드)도 보내므로 Content-Type을 조건부로 붙인다.
 async function 프로젝트_요청<T>(path: string, init: RequestInit = {}): Promise<T> {
   const isForm = init.body instanceof FormData
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await _fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: 'include',
     headers: isForm ? init.headers : { 'Content-Type': 'application/json', ...init.headers },
   })
-  if (!res.ok) {
-    let 메시지 = `${res.status} ${res.statusText}`
-    try {
-      const body = await res.json()
-      if (typeof body?.detail === 'string') 메시지 = body.detail
-    } catch {
-      // JSON이 아닌 오류 응답 — 상태 코드 메시지 그대로.
-    }
-    throw new Error(메시지)
-  }
+  await _응답_확인(res)
   return res.json()
 }
 

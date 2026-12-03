@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   deleteProject,
   deleteProjectKnowledge,
@@ -9,7 +9,7 @@ import {
   type 프로젝트_상세,
 } from '../api'
 import Icon from './Icon'
-import { 허용_확장자, 허용된_파일인가 } from './ChatMain'
+import { 허용_확장자, 허용된_파일인가 } from '../attachments'
 import OntologyView from './OntologyView'
 
 type Props = {
@@ -68,14 +68,14 @@ export default function ProjectPage({
   const [시작_첨부_오류, set시작_첨부_오류] = useState<string | null>(null)
   const 시작_첨부_ref = useRef<HTMLInputElement>(null)
 
-  async function 새로_불러오기() {
+  const 새로_불러오기 = useCallback(async () => {
     try {
       set상세(await getProject(프로젝트_id))
       set불러오기_오류(null)
     } catch (e) {
       set불러오기_오류(e instanceof Error ? e.message : String(e))
     }
-  }
+  }, [프로젝트_id])
 
   // 다른 프로젝트로 넘어가면 화면 상태를 비우고, 대화 목록이 바뀔 때는 화면을 깜빡이지
   // 않고 데이터만 조용히 다시 불러온다.
@@ -88,7 +88,7 @@ export default function ProjectPage({
 
   useEffect(() => {
     새로_불러오기()
-  }, [프로젝트_id, conversations])
+  }, [새로_불러오기, conversations])
 
   function 시작() {
     const 질문 = 입력.trim()

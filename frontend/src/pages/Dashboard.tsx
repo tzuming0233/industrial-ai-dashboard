@@ -1,19 +1,25 @@
-import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
-import { getDashboardSummary, type 대시보드요약 } from '../api'
+import { getDashboardSummary } from '../api'
+import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
 import StatusBadge from '../components/StatusBadge'
-import { 단조_색상맵, 보조텍스트색, 상태_차트_색상, 전기블루, 차트_공통레이아웃, 사업단계_옵션 } from '../theme'
+import { useApiData } from '../hooks/useApiData'
+import {
+  useDarkMode,
+  단조_색상맵,
+  상태_차트_색상,
+  전기블루,
+  차트_공통레이아웃,
+  차트_글자색,
+  사업단계_옵션,
+  축_라벨_말줄임,
+} from '../theme'
 
-export default function Dashboard() {
-  const [data, setData] = useState<대시보드요약 | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    getDashboardSummary()
-      .then(setData)
-      .finally(() => setLoading(false))
-  }, [])
+export default function Dashboard({ 데이터_갱신_신호 = 0 }: { 데이터_갱신_신호?: number }) {
+  const { data, error, loading, 다시_시도 } = useApiData(getDashboardSummary, 데이터_갱신_신호)
+  const 다크 = useDarkMode()
+  const 보조텍스트색 = 차트_글자색(다크).보조
+  const 레이아웃 = (showlegend = false) => 차트_공통레이아웃(showlegend, 다크)
 
   if (loading) {
     return (
@@ -31,13 +37,21 @@ export default function Dashboard() {
       </div>
     )
   }
-  if (!data) return <p className="page-loading">데이터를 불러오지 못했습니다.</p>
+  if (!data) {
+    return (
+      <div className="page">
+        <LoadError message={`대시보드를 불러오지 못했습니다. ${error ?? ''}`} onRetry={다시_시도} />
+      </div>
+    )
+  }
 
   const 구분_목록 = [...new Set(data.구분별_건수.map((d) => String(d.구분)))]
-  const 구분_색상맵 = 단조_색상맵(구분_목록)
+  const 구분_색상맵 = 단조_색상맵(구분_목록, 다크)
+  const 사업구분_이름 = data.사업구분별_건수.map((d) => String(d.사업구분)).reverse()
 
   return (
     <div className="page">
+      {error && <LoadError message={`최신 데이터로 갱신하지 못했습니다. ${error}`} onRetry={다시_시도} />}
       {data.마감임박.length === 0 ? (
         <div className="alert alert-success">30일 이내 마감 임박 사업이 없습니다.</div>
       ) : (
@@ -111,17 +125,19 @@ export default function Dashboard() {
                 type: 'bar',
                 orientation: 'h',
                 x: data.사업구분별_건수.map((d) => d.건수).reverse(),
-                y: data.사업구분별_건수.map((d) => String(d.사업구분)).reverse(),
+                y: 사업구분_이름,
                 text: data.사업구분별_건수.map((d) => String(d.건수)).reverse(),
                 textposition: 'outside',
                 textfont: { color: 보조텍스트색, size: 11 },
+                cliponaxis: false,
+                hovertemplate: '%{y}: %{x}건<extra></extra>',
                 marker: { color: 전기블루 },
               },
             ]}
             layout={{
-              ...차트_공통레이아웃(),
+              ...레이아웃(),
               height: 260,
-              yaxis: { ...차트_공통레이아웃().yaxis, showgrid: false },
+              yaxis: { ...레이아웃().yaxis, showgrid: false, ...축_라벨_말줄임(사업구분_이름) },
             }}
             config={{ displayModeBar: false, responsive: true }}
             style={{ width: '100%', height: '100%', flex: 1, minHeight: 0 }}
@@ -142,9 +158,9 @@ export default function Dashboard() {
               showlegend: false,
             }))}
             layout={{
-              ...차트_공통레이아웃(false),
+              ...레이아웃(false),
               height: 260,
-              xaxis: { ...차트_공통레이아웃(false).xaxis, showgrid: false },
+              xaxis: { ...레이아웃(false).xaxis, showgrid: false },
             }}
             config={{ displayModeBar: false, responsive: true }}
             style={{ width: '100%', height: '100%', flex: 1, minHeight: 0 }}
@@ -168,9 +184,9 @@ export default function Dashboard() {
               }
             })}
             layout={{
-              ...차트_공통레이아웃(false),
+              ...레이아웃(false),
               height: 260,
-              xaxis: { ...차트_공통레이아웃(false).xaxis, tickangle: -20, showgrid: false },
+              xaxis: { ...레이아웃(false).xaxis, tickangle: -20, showgrid: false },
             }}
             config={{ displayModeBar: false, responsive: true }}
             style={{ width: '100%', height: '100%', flex: 1, minHeight: 0 }}
@@ -195,9 +211,9 @@ export default function Dashboard() {
               },
             ]}
             layout={{
-              ...차트_공통레이아웃(),
+              ...레이아웃(),
               height: Math.max(300, data.담당자별_건수.length * 32),
-              yaxis: { ...차트_공통레이아웃().yaxis, showgrid: false },
+              yaxis: { ...레이아웃().yaxis, showgrid: false },
             }}
             config={{ displayModeBar: false, responsive: true }}
             style={{ width: '100%', height: '100%', flex: 1, minHeight: 0 }}

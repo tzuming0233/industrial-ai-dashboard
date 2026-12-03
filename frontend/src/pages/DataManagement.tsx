@@ -8,12 +8,14 @@ import {
   getStaffing,
   saveAnnualTarget,
   saveBusinessRows,
+  오류_메시지,
   type 사업행,
   type 연간목표행,
   type 투입인력행,
   type 편집_사업행,
 } from '../api'
 import Icon from '../components/Icon'
+import LoadError from '../components/LoadError'
 import { 사업단계_옵션 } from '../theme'
 
 const 주관참여구분_옵션 = ['', '주관', '참여']
@@ -36,6 +38,10 @@ export default function DataManagement({ 데이터_갱신_신호 }: Props) {
   const [작성자, set작성자] = useState('')
   const [저장중, set저장중] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 처음 불러오기가 실패한 상태에서 빈 표를 보여주면 안 된다 — 저장은 '이번 목록에 없는 id는
+  // 삭제'로 처리되므로, 빈 표에 한 줄만 넣고 저장해도 기존 사업 전체가 지워진다.
+  const [불러오기_오류, set불러오기_오류] = useState<string | null>(null)
+  const [재시도, set재시도] = useState(0)
 
   const [targets, setTargets] = useState<연간목표행[]>([])
   const [목표_연도, set목표_연도] = useState(new Date().getFullYear())
@@ -57,9 +63,12 @@ export default function DataManagement({ 데이터_갱신_신호 }: Props) {
   }
 
   useEffect(() => {
-    Promise.all([새로고침(), getAnnualTargets().then(setTargets)]).finally(() => setLoading(false))
+    Promise.all([새로고침(), getAnnualTargets().then(setTargets)])
+      .then(() => set불러오기_오류(null))
+      .catch((e) => set불러오기_오류(오류_메시지(e)))
+      .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [재시도])
 
   const 첫_렌더_완료 = useRef(false)
   useEffect(() => {
@@ -144,6 +153,21 @@ export default function DataManagement({ 데이터_갱신_신호 }: Props) {
   async function 인력_삭제_실행(id: number) {
     await deleteStaffing(id)
     if (선택된_사업id !== null) setStaffing(await getStaffing(선택된_사업id))
+  }
+
+  if (!loading && 불러오기_오류) {
+    return (
+      <div className="page">
+        <h2 className="page-title">데이터 관리</h2>
+        <LoadError
+          message={`사업 데이터를 불러오지 못해 편집할 수 없습니다. ${불러오기_오류}`}
+          onRetry={() => {
+            setLoading(true)
+            set재시도((v) => v + 1)
+          }}
+        />
+      </div>
+    )
   }
 
   if (loading) {

@@ -28,8 +28,10 @@ import {
   type 노트_요약,
   type 온톨로지_관계,
   type 온톨로지_노드,
+  오류_메시지,
 } from '../api'
 import Icon from '../components/Icon'
+import LoadError from '../components/LoadError'
 import OntologyGraph, { type 그래프_노드, type 그래프_엣지 } from '../components/OntologyGraph'
 import OntologyView from '../components/OntologyView'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
@@ -100,7 +102,7 @@ const _목록_줄_패턴 = {
 // 안전함) 글자를 투명하게 만든 뒤, 뒤에 색칠된 사본을 겹쳐서 타이핑하는 자리에서
 // 바로 [[링크]]/#태그/#제목이 눈에 띄게 만든다 — 커서·IME는 전부 textarea가
 // 실제로 처리하고, 뒤 레이어는 순수 시각 효과라 입력 동작에 관여하지 않는다.
-const 강조_에디터 = forwardRef<
+const HighlightEditor = forwardRef<
   강조_에디터_핸들,
   {
     value: string
@@ -108,7 +110,7 @@ const 강조_에디터 = forwardRef<
     placeholder?: string
     onDropFile?: (file: File) => void
   }
->(function 강조_에디터({ value, onChange, placeholder, onDropFile }, ref) {
+>(function HighlightEditor({ value, onChange, placeholder, onDropFile }, ref) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
   const [드래그중, set드래그중] = useState(false)
@@ -158,11 +160,14 @@ const 강조_에디터 = forwardRef<
     커서_설정(s + text.length, s + text.length)
   }
 
-  useImperativeHandle(
-    ref,
-    () => ({ 감싸기, 줄앞에_삽입, 커서에_삽입, 줄로_이동: (offset: number) => 커서_설정(offset, offset) }),
-    [value],
-  )
+  // 메서드들이 매 렌더의 value를 읽으므로 의존성 배열 없이 매번 최신 핸들로 교체한다
+  // (객체 하나 만드는 비용뿐이라 부담 없음).
+  useImperativeHandle(ref, () => ({
+    감싸기,
+    줄앞에_삽입,
+    커서에_삽입,
+    줄로_이동: (offset: number) => 커서_설정(offset, offset),
+  }))
 
   function 키다운(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return // 한글 자모 조합 중엔 아무 것도 가로채지 않는다.
@@ -273,6 +278,10 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
 
   const [삭제확인, set삭제확인] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 목록·본문 불러오기 실패는 편집 오류(error)와 따로 둔다 — 안 그러면 실패가 '노트가 없습니다'나
+  // 끝나지 않는 '불러오는 중...'으로 보인다.
+  const [목록_오류, set목록_오류] = useState<string | null>(null)
+  const [상세_오류, set상세_오류] = useState<string | null>(null)
 
   const [고정컨텍스트, set고정컨텍스트] = useState(false)
   const [버전목록, set버전목록] = useState<노트_버전행[]>([])
@@ -293,11 +302,14 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
   async function 목록_새로고침() {
     const data = await getNotes()
     set목록(data)
+    set목록_오류(null)
     return data
   }
 
   useEffect(() => {
-    목록_새로고침().finally(() => setLoading(false))
+    목록_새로고침()
+      .catch((e) => set목록_오류(오류_메시지(e)))
+      .finally(() => setLoading(false))
   }, [])
 
   async function 온톨로지_새로고침() {
@@ -329,6 +341,7 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
     set삭제확인(false)
     set뷰_모드('원본')
     set이력_열림(false)
+    set상세_오류(null)
     getNote(선택id)
       .then((n) => {
         set선택된_노트(n)
@@ -337,8 +350,13 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
         set태그_입력(n.태그 ?? '')
         set고정컨텍스트(Boolean(n.고정컨텍스트))
       })
+      .catch((e) => set상세_오류(오류_메시지(e)))
       .finally(() => set상세_로딩(false))
-    getNoteVersions(선택id).then(set버전목록)
+    getNoteVersions(선택id)
+      .then(set버전목록)
+      .catch(() => {
+        /* 버전 이력은 부가 정보 — 실패해도 본문 편집은 그대로 가능 */
+      })
   }, [선택id])
 
   const 미니그래프 = useMemo(() => {
@@ -676,7 +694,11 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
           </ul>
         </details>
         <div className="conv-list">
-          {필터된_목록.length === 0 && <p className="sidebar-caption">노트가 없습니다.</p>}
+          {목록_오류 ? (
+            <p className="proposal-error">노트 목록을 불러오지 못했습니다. {목록_오류}</p>
+          ) : (
+            필터된_목록.length === 0 && <p className="sidebar-caption">노트가 없습니다.</p>
+          )}
           {필터된_목록.map((n) => (
             <div key={n.id} className={`conv-row ${n.id === 선택id ? 'conv-row-active' : ''}`}>
               <button className="conv-row-title" onClick={() => set선택id(n.id)}>
@@ -690,6 +712,8 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
       <div className="notes-editor">
         {선택id === null ? (
           <p className="chat-empty-hint">왼쪽에서 노트를 선택하거나 새 노트를 만들어보세요.</p>
+        ) : 상세_오류 && !상세_로딩 ? (
+          <LoadError message={`노트를 불러오지 못했습니다. ${상세_오류}`} />
         ) : 상세_로딩 || !선택된_노트 ? (
           <p className="page-loading">불러오는 중...</p>
         ) : (
@@ -877,7 +901,7 @@ export default function Notes({ 데이터_갱신_신호 }: Props) {
                 </div>
                 {첨부중 && <p className="typing-indicator">파일 업로드하는 중...</p>}
 
-                <강조_에디터
+                <HighlightEditor
                   ref={에디터ref}
                   value={내용_입력}
                   onChange={set내용_입력}

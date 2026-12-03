@@ -1,6 +1,5 @@
 import Icon, { type IconName } from './Icon'
-
-type Tab = 'AI 채팅' | '대시보드' | '매출현황 표' | '마일스톤' | '위키' | '데이터 관리' | 'AI수준진단'
+import { 탭_목록, type Tab } from '../navTabs'
 
 const 탭_아이콘: Record<Tab, IconName> = {
   'AI 채팅': 'sparkles',
@@ -11,16 +10,6 @@ const 탭_아이콘: Record<Tab, IconName> = {
   '데이터 관리': 'edit',
   AI수준진단: 'gauge',
 }
-
-const 탭_목록: Tab[] = [
-  'AI 채팅',
-  '대시보드',
-  '매출현황 표',
-  '마일스톤',
-  '위키',
-  '데이터 관리',
-  'AI수준진단',
-]
 
 type Props = {
   current: Tab
@@ -40,9 +29,12 @@ export default function TopNav({ current, onChange, 사용자_이름, onLogout }
             className={`top-nav-tab ${tab === current ? 'top-nav-tab-active' : ''}`}
             onClick={() => onChange(tab)}
             aria-current={tab === current ? 'page' : undefined}
+            // 좁은 화면에서는 아이콘만 보이므로(App.css) 이름을 툴팁·스크린리더로도 제공한다.
+            title={tab}
+            aria-label={tab}
           >
             <Icon name={탭_아이콘[tab]} size={15} />
-            {tab}
+            <span className="top-nav-tab-label">{tab}</span>
           </button>
         ))}
       </nav>
@@ -57,6 +49,3 @@ export default function TopNav({ current, onChange, 사용자_이름, onLogout }
     </div>
   )
 }
-
-export type { Tab }
-export { 탭_목록 }

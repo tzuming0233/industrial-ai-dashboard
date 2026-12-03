@@ -7,12 +7,14 @@ import {
   getAiDiagnosisSession,
   listAiDiagnosisSessions,
   saveAiDiagnosisResponses,
+  오류_메시지,
   type AI진단_레이어,
   type AI진단_세션_요약,
 } from '../api'
 import Icon from '../components/Icon'
+import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
-import { 전기블루, 차트_공통레이아웃, 차트_격자색, 고정_색상맵 } from '../theme'
+import { useDarkMode, 전기블루, 차트_공통레이아웃, 차트_글자색, 고정_색상맵 } from '../theme'
 
 function 상대_날짜(iso: string): string {
   const d = new Date(iso)
@@ -27,7 +29,7 @@ function 상대_날짜(iso: string): string {
 type 응답_상태 = Record<string, { 수준: number; 메모: string }>
 
 // 진단 세션 목록 — 새 진단 시작, 과거 진단 열람/삭제, 2개 이상 선택해 비교.
-function 세션_목록_뷰({
+function SessionListView({
   세션_목록,
   onOpen,
   onCreate,
@@ -195,7 +197,7 @@ function 세션_목록_뷰({
 }
 
 // 레이어 1개 카드 — 4단(미착수/P1/P2/P3) 세그먼트, AI 개입 지점 참고, 메모.
-function 레이어_카드({
+function LayerCard({
   레이어,
   값,
   onChange,
@@ -263,34 +265,59 @@ function 레이어_카드({
 }
 
 // 진단 세션 1개 상세 — 레이어별 작성 + 레이더 차트 + 종합단계.
-function 세션_상세_뷰({
+function SessionDetailView({
   세션_id,
   레이어_목록,
   onBack,
   onDeleted,
+  갱신_신호,
 }: {
   세션_id: number
   레이어_목록: AI진단_레이어[]
   onBack: () => void
   onDeleted: () => void
+  갱신_신호: number
 }) {
   const [세션, set세션] = useState<AI진단_세션_요약 | null>(null)
   const [응답, set응답] = useState<응답_상태>({})
   const [저장중, set저장중] = useState(false)
   const [로딩, set로딩] = useState(true)
+  const [불러오기_오류, set불러오기_오류] = useState<string | null>(null)
+  const [재시도, set재시도] = useState(0)
+  const 다크 = useDarkMode()
+  const 격자색 = 차트_글자색(다크).격자
+  // AI 채팅이 이 진단을 고친 뒤(갱신_신호) 다시 불러오되, 사용자가 화면에서 고치고 아직
+  // 저장하지 않은 값이 있으면 덮어쓰지 않는다.
+  const 불러온_세션_ref = useRef<number | null>(null)
+  const 변경됨_ref = useRef(false)
 
   useEffect(() => {
-    set로딩(true)
+    const 같은_세션 = 불러온_세션_ref.current === 세션_id
+    if (같은_세션 && 변경됨_ref.current) return
+    if (!같은_세션) set로딩(true)
+    let 취소됨 = false
     getAiDiagnosisSession(세션_id)
       .then((상세) => {
+        if (취소됨) return
         set세션(상세)
         const 초기: 응답_상태 = {}
         for (const 레이어 of 레이어_목록) 초기[레이어.코드] = { 수준: 0, 메모: '' }
         for (const r of 상세.응답) 초기[r.레이어코드] = { 수준: r.수준, 메모: r.메모 ?? '' }
         set응답(초기)
+        불러온_세션_ref.current = 세션_id
+        변경됨_ref.current = false
+        set불러오기_오류(null)
       })
-      .finally(() => set로딩(false))
-  }, [세션_id, 레이어_목록])
+      .catch((e) => {
+        if (!취소됨) set불러오기_오류(오류_메시지(e))
+      })
+      .finally(() => {
+        if (!취소됨) set로딩(false)
+      })
+    return () => {
+      취소됨 = true
+    }
+  }, [세션_id, 레이어_목록, 갱신_신호, 재시도])
 
   async function 저장() {
     set저장중(true)
@@ -304,6 +331,7 @@ function 세션_상세_뷰({
         })),
       )
       set세션(저장됨)
+      변경됨_ref.current = false
     } finally {
       set저장중(false)
     }
@@ -320,6 +348,23 @@ function 세션_상세_뷰({
     const r = 레이어_목록.map((l) => 응답[l.코드]?.수준 ?? 0)
     return { theta: [...theta, theta[0]], r: [...r, r[0]] }
   }, [레이어_목록, 응답])
+
+  if (!로딩 && !세션 && 불러오기_오류) {
+    return (
+      <div className="page">
+        <button type="button" className="btn btn-secondary" onClick={onBack} style={{ alignSelf: 'flex-start' }}>
+          목록으로
+        </button>
+        <LoadError
+          message={`진단을 불러오지 못했습니다. ${불러오기_오류}`}
+          onRetry={() => {
+            set불러오기_오류(null)
+            set재시도((v) => v + 1)
+          }}
+        />
+      </div>
+    )
+  }
 
   if (로딩 || !세션) {
     return (
@@ -374,11 +419,11 @@ function 세션_상세_뷰({
             },
           ]}
           layout={{
-            ...차트_공통레이아웃(),
+            ...차트_공통레이아웃(false, 다크),
             polar: {
               bgcolor: 'rgba(0,0,0,0)',
-              radialaxis: { range: [0, 3], tickvals: [0, 1, 2, 3], gridcolor: 차트_격자색 },
-              angularaxis: { gridcolor: 차트_격자색 },
+              radialaxis: { range: [0, 3], tickvals: [0, 1, 2, 3], gridcolor: 격자색 },
+              angularaxis: { gridcolor: 격자색 },
             },
             margin: { l: 40, r: 40, t: 20, b: 20 },
           }}
@@ -389,16 +434,17 @@ function 세션_상세_뷰({
 
       <div className="ai-diag-layer-grid">
         {레이어_목록.map((레이어) => (
-          <레이어_카드
+          <LayerCard
             key={레이어.코드}
             레이어={레이어}
             값={응답[레이어.코드] ?? { 수준: 0, 메모: '' }}
-            onChange={(변경) =>
+            onChange={(변경) => {
+              변경됨_ref.current = true
               set응답((prev) => ({
                 ...prev,
                 [레이어.코드]: { ...(prev[레이어.코드] ?? { 수준: 0, 메모: '' }), ...변경 },
               }))
-            }
+            }}
           />
         ))}
       </div>
@@ -413,7 +459,7 @@ function 수준_이름(레이어: AI진단_레이어 | undefined, 수준: number
 
 // 진단 여러 개 비교 — 레이더 겹쳐 보기 + 레이어별 비교 표. 백엔드 추가 호출 없이
 // 목록 조회 때 이미 받아둔 세션별 응답/종합단계를 그대로 쓴다.
-function 세션_비교_뷰({
+function SessionCompareView({
   세션_목록,
   선택_ids,
   레이어_목록,
@@ -429,6 +475,8 @@ function 세션_비교_뷰({
     [세션_목록, 선택_ids],
   )
   const 색상맵 = useMemo(() => 고정_색상맵(대상들.map((s) => String(s.id))), [대상들])
+  const 다크 = useDarkMode()
+  const 격자색 = 차트_글자색(다크).격자
 
   const 평균단계 = 대상들.length
     ? (대상들.reduce((합, s) => 합 + s.종합단계.단계, 0) / 대상들.length).toFixed(1)
@@ -479,11 +527,11 @@ function 세션_비교_뷰({
             }
           })}
           layout={{
-            ...차트_공통레이아웃(true),
+            ...차트_공통레이아웃(true, 다크),
             polar: {
               bgcolor: 'rgba(0,0,0,0)',
-              radialaxis: { range: [0, 3], tickvals: [0, 1, 2, 3], gridcolor: 차트_격자색 },
-              angularaxis: { gridcolor: 차트_격자색 },
+              radialaxis: { range: [0, 3], tickvals: [0, 1, 2, 3], gridcolor: 격자색 },
+              angularaxis: { gridcolor: 격자색 },
             },
             legend: { orientation: 'h', y: -0.1 },
             margin: { l: 40, r: 40, t: 20, b: 40 },
@@ -522,25 +570,48 @@ function 세션_비교_뷰({
   )
 }
 
-export default function AiDiagnosis() {
+export default function AiDiagnosis({ 데이터_갱신_신호 = 0 }: { 데이터_갱신_신호?: number }) {
   const [레이어_목록, set레이어_목록] = useState<AI진단_레이어[]>([])
   const [세션_목록, set세션_목록] = useState<AI진단_세션_요약[]>([])
   const [로딩, set로딩] = useState(true)
+  const [불러오기_오류, set불러오기_오류] = useState<string | null>(null)
+  const [재시도, set재시도] = useState(0)
   const [선택_id, set선택_id] = useState<number | null>(null)
   const [비교_ids, set비교_ids] = useState<number[] | null>(null)
 
   useEffect(() => {
+    let 취소됨 = false
     Promise.all([getAiDiagnosisLayers(), listAiDiagnosisSessions()])
       .then(([레이어들, 세션들]) => {
+        if (취소됨) return
         set레이어_목록(레이어들)
         set세션_목록(세션들)
+        set불러오기_오류(null)
       })
-      .finally(() => set로딩(false))
-  }, [])
+      .catch((e) => {
+        if (!취소됨) set불러오기_오류(오류_메시지(e))
+      })
+      .finally(() => {
+        if (!취소됨) set로딩(false)
+      })
+    return () => {
+      취소됨 = true
+    }
+  }, [재시도])
 
   async function 목록_새로고침() {
     set세션_목록(await listAiDiagnosisSessions())
   }
+
+  // AI 채팅이 진단을 만들거나 고치면 목록(종합단계 등)도 화면을 비우지 않고 다시 받는다.
+  const 이전_신호_ref = useRef(데이터_갱신_신호)
+  useEffect(() => {
+    if (이전_신호_ref.current === 데이터_갱신_신호) return
+    이전_신호_ref.current = 데이터_갱신_신호
+    목록_새로고침().catch(() => {
+      /* 기존 목록을 그대로 둔다 */
+    })
+  }, [데이터_갱신_신호])
 
   async function 생성(대상명: string, 메모: string) {
     const { id } = await createAiDiagnosisSession(대상명, 메모)
@@ -554,6 +625,21 @@ export default function AiDiagnosis() {
     await 목록_새로고침()
   }
 
+  if (불러오기_오류 && 레이어_목록.length === 0) {
+    return (
+      <div className="page">
+        <LoadError
+          message={`AI수준진단을 불러오지 못했습니다. ${불러오기_오류}`}
+          onRetry={() => {
+            set불러오기_오류(null)
+            set로딩(true)
+            set재시도((v) => v + 1)
+          }}
+        />
+      </div>
+    )
+  }
+
   if (로딩) {
     return (
       <div className="page">
@@ -565,7 +651,7 @@ export default function AiDiagnosis() {
 
   if (비교_ids != null) {
     return (
-      <세션_비교_뷰
+      <SessionCompareView
         세션_목록={세션_목록}
         선택_ids={비교_ids}
         레이어_목록={레이어_목록}
@@ -576,9 +662,10 @@ export default function AiDiagnosis() {
 
   if (선택_id != null) {
     return (
-      <세션_상세_뷰
+      <SessionDetailView
         세션_id={선택_id}
         레이어_목록={레이어_목록}
+        갱신_신호={데이터_갱신_신호}
         onBack={() => {
           set선택_id(null)
           목록_새로고침()
@@ -592,7 +679,7 @@ export default function AiDiagnosis() {
   }
 
   return (
-    <세션_목록_뷰
+    <SessionListView
       세션_목록={세션_목록}
       onOpen={set선택_id}
       onCreate={생성}

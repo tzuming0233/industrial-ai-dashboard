@@ -346,7 +346,13 @@ export default function Sidebar({
               )}
             </div>
 
-            {필터된_목록.length === 0 && <p className="sidebar-caption">검색 결과가 없습니다.</p>}
+            {필터된_목록.length === 0 && (
+              <p className="sidebar-caption">
+                {검색어.trim()
+                  ? '검색 결과가 없습니다.'
+                  : '아직 대화가 없습니다. 새 대화를 시작해 보세요.'}
+              </p>
+            )}
             <div style={{ position: 'relative', width: '100%', height: 가상화.getTotalSize() }}>
               {가상화.getVirtualItems().map((가상_행) => {
                 const 항목 = 가상_항목들[가상_행.index]

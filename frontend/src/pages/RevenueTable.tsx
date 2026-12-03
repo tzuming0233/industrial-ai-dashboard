@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { exportCsv, exportXlsx, getBusiness, type 사업행 } from '../api'
+import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
 import StatusBadge from '../components/StatusBadge'
-import { 엠버코랄, 차트_공통레이아웃, 차트리즈 } from '../theme'
+import { useApiData } from '../hooks/useApiData'
+import { useDarkMode, 엠버코랄, 차트_공통레이아웃, 차트리즈 } from '../theme'
 
 type 표시행 = 사업행 & { 미수금: number; 수금률: number }
 
@@ -11,16 +13,13 @@ function 원(v: number): string {
   return `${Math.round(v).toLocaleString()}원`
 }
 
-export default function RevenueTable() {
-  const [rows, setRows] = useState<사업행[]>([])
-  const [loading, setLoading] = useState(true)
-  const [검색어, set검색어] = useState('')
+const 빈_목록: 사업행[] = []
 
-  useEffect(() => {
-    getBusiness()
-      .then(setRows)
-      .finally(() => setLoading(false))
-  }, [])
+export default function RevenueTable({ 데이터_갱신_신호 = 0 }: { 데이터_갱신_신호?: number }) {
+  const { data, error, loading, 다시_시도 } = useApiData(getBusiness, 데이터_갱신_신호)
+  const rows = data ?? 빈_목록
+  const [검색어, set검색어] = useState('')
+  const 다크 = useDarkMode()
 
   const 표시_행: 표시행[] = useMemo(() => {
     const q = 검색어.trim().toLowerCase()
@@ -73,8 +72,18 @@ export default function RevenueTable() {
     )
   }
 
+  // 불러오기에 실패했는데 빈 표와 0원을 그대로 보여주면 실제로 사업이 없는 것처럼 보인다.
+  if (!data) {
+    return (
+      <div className="page">
+        <LoadError message={`매출현황을 불러오지 못했습니다. ${error ?? ''}`} onRetry={다시_시도} />
+      </div>
+    )
+  }
+
   return (
     <div className="page">
+      {error && <LoadError message={`최신 데이터로 갱신하지 못했습니다. ${error}`} onRetry={다시_시도} />}
       <input
         className="text-input"
         placeholder="업체명·용역명 검색 (예: 한국공대, 스마트공장)"
@@ -113,10 +122,10 @@ export default function RevenueTable() {
               },
             ]}
             layout={{
-              ...차트_공통레이아웃(true),
+              ...차트_공통레이아웃(true, 다크),
               barmode: 'stack',
               height: Math.max(280, 사업구분별_재무.length * 34),
-              yaxis: { ...차트_공통레이아웃(true).yaxis, showgrid: false },
+              yaxis: { ...차트_공통레이아웃(true, 다크).yaxis, showgrid: false },
             }}
             config={{ displayModeBar: false, responsive: true }}
             style={{ width: '100%', height: '100%', flex: 1, minHeight: 0 }}

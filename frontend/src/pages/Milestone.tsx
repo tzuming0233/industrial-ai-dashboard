@@ -1,6 +1,8 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { getBusiness, getHistory, type 사업행, type 이력행 } from '../api'
+import LoadError from '../components/LoadError'
 import MetricCard from '../components/MetricCard'
+import { useApiData } from '../hooks/useApiData'
 import StatusBadge from '../components/StatusBadge'
 import { 상태_차트_색상, 카테고리_팔레트 } from '../theme'
 
@@ -13,21 +15,24 @@ function 월_레이블(ms: number): string {
   return `${d.getFullYear()}. ${d.getMonth() + 1}`
 }
 
-export default function Milestone() {
-  const [rows, setRows] = useState<사업행[]>([])
-  const [history, setHistory] = useState<이력행[]>([])
-  const [loading, setLoading] = useState(true)
+// 월 라벨 하나가 차지하는 대략의 폭(px) — "2026. 12" + 좌우 여백.
+const _월_라벨_폭 = 64
+// 라벨을 건너뛸 때도 1·4·7·10월이나 1·7월처럼 달력상 자연스러운 달에 오도록 이 간격 중에서 고른다.
+const _월_라벨_간격_후보 = [1, 2, 3, 6, 12, 24]
+
+const 빈_사업: 사업행[] = []
+const 빈_이력: 이력행[] = []
+
+function 마일스톤_데이터_불러오기() {
+  return Promise.all([getBusiness(), getHistory()])
+}
+
+export default function Milestone({ 데이터_갱신_신호 = 0 }: { 데이터_갱신_신호?: number }) {
+  const { data, error, loading, 다시_시도 } = useApiData(마일스톤_데이터_불러오기, 데이터_갱신_신호)
+  const rows = data?.[0] ?? 빈_사업
+  const history = data?.[1] ?? 빈_이력
   const [그룹, set그룹] = useState<그룹기준>('사업구분')
   const [hover, setHover] = useState<number | null>(null)
-
-  useEffect(() => {
-    Promise.all([getBusiness(), getHistory()])
-      .then(([biz, hist]) => {
-        setRows(biz)
-        setHistory(hist)
-      })
-      .finally(() => setLoading(false))
-  }, [])
 
   const 마일스톤_목록 = useMemo(() => {
     const 오늘 = Date.now()
@@ -107,6 +112,22 @@ export default function Milestone() {
     return 목록
   }, [범위])
 
+  // 기간이 길거나 화면이 좁으면 매달 라벨이 서로 겹쳤다 — 실제 폭에 들어가는 만큼만 라벨을
+  // 남긴다(세로 격자선은 매달 그대로).
+  const [트랙_폭, set트랙_폭] = useState(0)
+  const 트랙_ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const 관찰자 = new ResizeObserver(([항목]) => set트랙_폭(항목.contentRect.width))
+    관찰자.observe(el)
+    return () => 관찰자.disconnect()
+  }, [])
+  const 라벨_간격 = useMemo(() => {
+    if (트랙_폭 <= 0) return 1
+    const 최대_라벨수 = Math.max(1, Math.floor(트랙_폭 / _월_라벨_폭))
+    const 필요 = Math.ceil(월_눈금.length / 최대_라벨수)
+    return _월_라벨_간격_후보.find((n) => n >= 필요) ?? Math.ceil(필요 / 12) * 12
+  }, [트랙_폭, 월_눈금.length])
+
   if (loading) {
     return (
       <div className="page">
@@ -121,9 +142,18 @@ export default function Milestone() {
     )
   }
 
+  if (!data) {
+    return (
+      <div className="page">
+        <LoadError message={`마일스톤을 불러오지 못했습니다. ${error ?? ''}`} onRetry={다시_시도} />
+      </div>
+    )
+  }
+
   if (마일스톤_목록.length === 0 || !범위) {
     return (
       <div className="page">
+        {error && <LoadError message={`최신 데이터로 갱신하지 못했습니다. ${error}`} onRetry={다시_시도} />}
         <div className="alert alert-info">선택된 조건에 시작일/종료일이 모두 있는 건이 없습니다.</div>
       </div>
     )
@@ -135,6 +165,7 @@ export default function Milestone() {
 
   return (
     <div className="page">
+      {error && <LoadError message={`최신 데이터로 갱신하지 못했습니다. ${error}`} onRetry={다시_시도} />}
       <h2 className="page-title">마일스톤 타임라인</h2>
 
       <div className="metric-row">
@@ -168,12 +199,17 @@ export default function Milestone() {
       <div className="timeline-card">
         <div className="timeline-header">
           <div className="timeline-label-spacer" />
-          <div className="timeline-header-track">
-            {월_눈금.map((m) => (
-              <span key={m.ms} className="timeline-month-label" style={{ left: `${m.pct}%` }}>
-                {월_레이블(m.ms)}
-              </span>
-            ))}
+          <div className="timeline-header-track" ref={트랙_ref}>
+            {월_눈금
+              .filter((m) => {
+                const d = new Date(m.ms)
+                return (d.getFullYear() * 12 + d.getMonth()) % 라벨_간격 === 0
+              })
+              .map((m) => (
+                <span key={m.ms} className="timeline-month-label" style={{ left: `${m.pct}%` }}>
+                  {월_레이블(m.ms)}
+                </span>
+              ))}
           </div>
         </div>
 
