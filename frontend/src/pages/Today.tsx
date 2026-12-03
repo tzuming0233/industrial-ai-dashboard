@@ -265,7 +265,7 @@ export default function Today({ 데이터_갱신_신호 = 0, 내_이름 = null, 
 
       <section className="today-ask">
         <p className="today-ask-title">
-          <Icon name="sparkles" size={14} /> 오른쪽 AI 채팅에 이렇게 말해 보세요
+          <Icon name="sparkles" size={14} /> AI 도우미에게 이렇게 말해 보세요
         </p>
         <div className="today-ask-list">
           {[

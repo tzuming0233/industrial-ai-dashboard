@@ -35,6 +35,8 @@ export type IconName =
   | 'bell'
   | 'home'
   | 'calendar-check'
+  | 'logout'
+  | 'expand'
 
 const paths: Record<IconName, ReactNode> = {
   sparkles: (
@@ -93,6 +95,8 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   chevron: <path d="M9 6l6 6-6 6" />,
+  logout: <path d="M14 4.5h3.5A1.5 1.5 0 0 1 19 6v12a1.5 1.5 0 0 1-1.5 1.5H14M10 16l-4-4 4-4M6 12h9" />,
+  expand: <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />,
   copy: (
     <>
       <rect x="8.5" y="8.5" width="12" height="12" rx="2.5" />

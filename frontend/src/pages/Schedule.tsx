@@ -14,7 +14,7 @@ import MetricCard from '../components/MetricCard'
 import NotifySettings from '../components/NotifySettings'
 import { useApiData } from '../hooks/useApiData'
 
-// 사업 일정 — 보기 전용 화면. 추가·수정·완료 처리는 오른쪽 AI 채팅에 말하면 확인 카드로
+// 사업 일정 — 보기 전용 화면. 추가·수정·완료 처리는 AI 도우미에 말하면 확인 카드로
 // 반영된다(문서에서 추출, 표준 일정 제안 포함). 그래서 이 화면의 버튼들은 전부 "AI에게
 // 이렇게 요청하기"로 이어진다.
 
@@ -173,7 +173,7 @@ export default function Schedule({ 데이터_갱신_신호 = 0, 내_이름 = nul
         <div>
           <h2 className="page-title">사업 일정</h2>
           <p className="schedule-sub">
-            일정 추가·변경·완료 처리는 오른쪽 AI 채팅에 말하면 확인 카드로 반영됩니다. 공고문·계약서를
+            일정 추가·변경·완료 처리는 AI 도우미(오른쪽 아래 버튼)에 말하면 확인 카드로 반영됩니다. 공고문·계약서를
             첨부하고 “일정 뽑아줘”라고 해도 됩니다.
           </p>
         </div>
@@ -318,7 +318,7 @@ export default function Schedule({ 데이터_갱신_신호 = 0, 내_이름 = nul
         <div className="schedule-empty">
           <Icon name="calendar-check" size={28} />
           <p className="schedule-empty-title">아직 등록된 일정이 없습니다</p>
-          <p className="schedule-sub">오른쪽 AI 채팅에서 이렇게 시작해 보세요.</p>
+          <p className="schedule-sub">AI 도우미에서 이렇게 시작해 보세요.</p>
           <div className="schedule-empty-examples">
             {[
               '(공고문 첨부) 이 공고의 제안서 마감·발표 평가 일정을 등록해줘',
