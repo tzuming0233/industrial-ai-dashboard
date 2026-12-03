@@ -688,7 +688,8 @@ export type 일정_알림 = { 오늘: string; 지연: 일정행[]; 다가오는:
 
 export const 일정_분류_목록 = ['제안·입찰', '계약·착수', '정산·종료', '기타'] as const
 
-export const getSchedules = () => api<일정행[]>('/api/schedule')
+export const getSchedules = (사업_id?: number) =>
+  api<일정행[]>(사업_id === undefined ? '/api/schedule' : `/api/schedule?business_id=${사업_id}`)
 
 export const getScheduleAlerts = () => api<일정_알림>('/api/schedule/alerts')
 

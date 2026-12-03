@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import {
   createConversation,
@@ -29,15 +29,16 @@ import ProjectPage from './components/ProjectPage'
 import Icon from './components/Icon'
 import TopNav from './components/TopNav'
 import SubNav from './components/SubNav'
+import { type Tab, 사업_보기_목록, 옛_탭_위치, 탭_목록, 홈_보기_목록 } from './navTabs'
 import {
-  type Tab,
-  type 사업_보기,
-  type 홈_보기,
-  사업_보기_목록,
-  옛_탭_위치,
-  탭_목록,
-  홈_보기_목록,
-} from './navTabs'
+  type 위치,
+  type 상세_보기,
+  위치_주소,
+  주소_해석,
+  올바른_사업_보기,
+  올바른_홈_보기,
+  화면이동,
+} from './navigation'
 
 // 새로고침해도 보던 탭(과 그 안의 보기) 그대로 있도록 로컬에 기억해둔다.
 const _탭_저장키 = 'kpc-selected-tab'
@@ -45,21 +46,27 @@ const _홈_보기_저장키 = 'kpc-home-view'
 const _사업_보기_저장키 = 'kpc-business-view'
 
 // 처음 쓰는 사람은 '홈'(오늘 확인할 것)에서 시작한다. 예전 메뉴 이름이 저장돼 있으면 새 위치로 옮긴다.
-function 저장된_위치_불러오기(): { 탭: Tab; 홈: 홈_보기; 사업: 사업_보기 } {
+function 저장된_위치_불러오기(): 위치 {
   const 저장값 = localStorage.getItem(_탭_저장키) ?? ''
-  const 홈값 = localStorage.getItem(_홈_보기_저장키) ?? ''
-  const 사업값 = localStorage.getItem(_사업_보기_저장키) ?? ''
-  const 위치 = {
+  const 홈값 = localStorage.getItem(_홈_보기_저장키)
+  const 사업값 = localStorage.getItem(_사업_보기_저장키)
+  const 기본: 위치 = {
     탭: (탭_목록 as string[]).includes(저장값) ? (저장값 as Tab) : '홈',
-    홈: (홈_보기_목록 as string[]).includes(홈값) ? (홈값 as 홈_보기) : '오늘',
-    사업: (사업_보기_목록 as string[]).includes(사업값) ? (사업값 as 사업_보기) : '매출 현황',
+    홈: 올바른_홈_보기(홈값) ? 홈값 : 홈_보기_목록[0],
+    사업: 올바른_사업_보기(사업값) ? 사업값 : 사업_보기_목록[0],
+    사업_id: null,
+    상세: '개요',
   }
   const 옛 = 옛_탭_위치[저장값]
-  if (옛) return { 탭: 옛.탭, 홈: 옛.홈 ?? 위치.홈, 사업: 옛.사업 ?? 위치.사업 }
-  return 위치
+  if (옛) return { ...기본, 탭: 옛.탭, 홈: 옛.홈 ?? 기본.홈, 사업: 옛.사업 ?? 기본.사업 }
+  return 기본
 }
 
-const _처음_위치 = 저장된_위치_불러오기()
+// 주소(#/...)가 있으면 그 화면을, 없으면 마지막으로 보던 화면을 연다.
+function 처음_위치(): 위치 {
+  const 저장 = 저장된_위치_불러오기()
+  return 주소_해석(window.location.hash, 저장) ?? 저장
+}
 
 // plotly.js가 커서(gzip 1MB+) 기본 탭(AI 채팅)에서는 안 실리도록 차트 페이지만 지연 로드한다.
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -67,6 +74,7 @@ const RevenueTable = lazy(() => import('./pages/RevenueTable'))
 const Milestone = lazy(() => import('./pages/Milestone'))
 const Schedule = lazy(() => import('./pages/Schedule'))
 const Today = lazy(() => import('./pages/Today'))
+const BusinessDetail = lazy(() => import('./pages/BusinessDetail'))
 const Notes = lazy(() => import('./pages/Notes'))
 const DataManagement = lazy(() => import('./pages/DataManagement'))
 const AiDiagnosis = lazy(() => import('./pages/AiDiagnosis'))
@@ -78,9 +86,9 @@ function App() {
   const [이름_입력, set이름_입력] = useState('')
   const [비밀번호, set비밀번호] = useState('')
   const [로그인에러, set로그인에러] = useState('')
-  const [탭, set탭] = useState<Tab>(_처음_위치.탭)
-  const [홈보기, set홈보기] = useState<홈_보기>(_처음_위치.홈)
-  const [사업보기, set사업보기] = useState<사업_보기>(_처음_위치.사업)
+  const [위치값, set위치값] = useState<위치>(처음_위치)
+  const { 탭, 홈: 홈보기, 사업: 사업보기 } = 위치값
+  const main_ref = useRef<HTMLDivElement>(null)
   // AI 채팅이 아닌 탭에서 오른쪽에 좁게 뜨는 채팅 패널을 접어둘 수 있게 — 접으면
   // main-pane이 flex:1이라 자동으로 그 폭만큼 넓어진다(레이아웃 변경 없이 폭만 조정).
   const [채팅_접힘, set채팅_접힘] = useState(false)
@@ -91,11 +99,45 @@ function App() {
     localStorage.setItem(_사업_보기_저장키, 사업보기)
   }, [탭, 홈보기, 사업보기])
 
-  function 열기(위치: { 탭: Tab; 홈?: 홈_보기; 사업?: 사업_보기 }) {
-    set탭(위치.탭)
-    if (위치.홈) set홈보기(위치.홈)
-    if (위치.사업) set사업보기(위치.사업)
-  }
+  // 브라우저 뒤로/앞으로 가기·주소 직접 입력을 화면에 반영한다.
+  useEffect(() => {
+    function 주소_바뀜() {
+      set위치값((지금) => 주소_해석(window.location.hash, 지금) ?? 지금)
+    }
+    window.addEventListener('hashchange', 주소_바뀜)
+    // 첫 화면도 주소에 남겨 둔다(기록을 새로 쌓지 않고 바꿔치기).
+    if (!window.location.hash) {
+      window.history.replaceState(null, '', 위치_주소(처음_위치()))
+    }
+    return () => window.removeEventListener('hashchange', 주소_바뀜)
+  }, [])
+
+  // 다른 화면으로 가면 스크롤을 맨 위로 — 긴 목록 아래에서 상세로 들어갔을 때 중간부터 보이지 않게.
+  const 지금_주소 = 위치_주소(위치값)
+  useEffect(() => {
+    main_ref.current?.scrollTo({ top: 0 })
+  }, [지금_주소])
+
+  // 화면 이동은 주소를 바꾸는 것으로 한다 — 그래야 뒤로 가기 기록이 쌓인다.
+  const 위치_ref = useRef(위치값)
+  useEffect(() => {
+    위치_ref.current = 위치값
+  })
+  const 이동 = useCallback((바꿀: Partial<위치>) => {
+    const 다음 = { ...위치_ref.current, ...바꿀 }
+    const 주소 = 위치_주소(다음)
+    if (window.location.hash !== 주소) window.history.pushState(null, '', 주소)
+    위치_ref.current = 다음
+    set위치값(다음)
+  }, [])
+
+  // 다른 화면에서 '사업 목록'·'전체 일정' 등으로 갈 때는 열려 있던 사업 상세를 닫는다.
+  const 열기 = useCallback((p: Partial<위치>) => 이동({ 사업_id: null, ...p }), [이동])
+  const 탭_바꾸기 = useCallback((t: Tab) => 이동({ 탭: t, 사업_id: null }), [이동])
+  const 화면이동_값 = useMemo(
+    () => ({ 사업_열기: (id: number, 상세: 상세_보기 = '개요') => 이동({ 탭: '사업', 사업_id: id, 상세 }) }),
+    [이동],
+  )
 
   const [conversations, setConversations] = useState<대화[]>([])
   const [businesses, setBusinesses] = useState<사업행[]>([])
@@ -322,17 +364,17 @@ function App() {
       const 키 = e.key.toLowerCase()
       if (키 === 'k') {
         e.preventDefault()
-        set탭('AI 채팅')
+        탭_바꾸기('AI 채팅')
         set검색에_포커스할지(true)
       } else if (e.shiftKey && 키 === 'o') {
         e.preventDefault()
-        set탭('AI 채팅')
+        탭_바꾸기('AI 채팅')
         onNew()
       }
     }
     document.addEventListener('keydown', 키다운)
     return () => document.removeEventListener('keydown', 키다운)
-  }, [인증됨, 프로젝트_폼])
+  }, [인증됨, 프로젝트_폼, 탭_바꾸기])
 
   async function onDelete(id: number) {
     try {
@@ -451,7 +493,7 @@ function App() {
     <div className="app-shell">
       <TopNav
         current={탭}
-        onChange={set탭}
+        onChange={탭_바꾸기}
         사용자_이름={내_이름}
         onLogout={로그아웃}
         일정_알림={일정_알림}
@@ -474,11 +516,12 @@ function App() {
             onRename={onRename}
           />
         ) : (
-          <div className={`main-pane ${탭 === '위키' ? '' : 'main-pane-scroll'}`}>
+          <div ref={main_ref} className={`main-pane ${탭 === '위키' ? '' : 'main-pane-scroll'}`}>
+            <화면이동.Provider value={화면이동_값}>
             <Suspense fallback={<p className="page-loading">불러오는 중...</p>}>
               {탭 === '홈' && (
                 <>
-                  <SubNav 목록={홈_보기_목록} 값={홈보기} onChange={set홈보기} 이름="홈 보기" />
+                  <SubNav 목록={홈_보기_목록} 값={홈보기} onChange={(v) => 이동({ 홈: v })} 이름="홈 보기" />
                   {홈보기 === '오늘' && (
                     <Today
                       데이터_갱신_신호={데이터_갱신_신호}
@@ -494,16 +537,31 @@ function App() {
                 </>
               )}
               {탭 === '사업' && (
-                <>
-                  <SubNav 목록={사업_보기_목록} 값={사업보기} onChange={set사업보기} 이름="사업 보기" />
-                  {사업보기 === '매출 현황' && <RevenueTable 데이터_갱신_신호={데이터_갱신_신호} />}
-                  {사업보기 === '타임라인' && <Milestone 데이터_갱신_신호={데이터_갱신_신호} />}
-                  {사업보기 === '데이터 편집' && <DataManagement 데이터_갱신_신호={데이터_갱신_신호} />}
-                </>
+                위치값.사업_id !== null ? (
+                  <BusinessDetail
+                    key={위치값.사업_id}
+                    사업_id={위치값.사업_id}
+                    상세={위치값.상세}
+                    목록_이름={사업보기}
+                    데이터_갱신_신호={데이터_갱신_신호}
+                    onChangeView={(상세) => 이동({ 상세 })}
+                    onOpen={(id) => 이동({ 사업_id: id, 상세: 위치값.상세 })}
+                    onBack={() => 이동({ 사업_id: null })}
+                    onAskAI={AI에게_요청}
+                  />
+                ) : (
+                  <>
+                    <SubNav 목록={사업_보기_목록} 값={사업보기} onChange={(v) => 이동({ 사업: v })} 이름="사업 보기" />
+                    {사업보기 === '매출 현황' && <RevenueTable 데이터_갱신_신호={데이터_갱신_신호} />}
+                    {사업보기 === '타임라인' && <Milestone 데이터_갱신_신호={데이터_갱신_신호} />}
+                    {사업보기 === '데이터 편집' && <DataManagement 데이터_갱신_신호={데이터_갱신_신호} />}
+                  </>
+                )
               )}
               {탭 === '위키' && <Notes 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === 'AI수준진단' && <AiDiagnosis 데이터_갱신_신호={데이터_갱신_신호} />}
             </Suspense>
+            </화면이동.Provider>
           </div>
         )}
 
@@ -561,7 +619,7 @@ function App() {
                 set초기_파일(null)
               }}
               onOpenProject={(id) => {
-                set탭('AI 채팅')
+                탭_바꾸기('AI 채팅')
                 set보는_프로젝트_id(id)
               }}
               onActivity={() => {

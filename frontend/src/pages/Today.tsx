@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { getBusiness, getScheduleAlerts, type 사업행, type 일정행 } from '../api'
 import Icon from '../components/Icon'
+import BusinessLink from '../components/BusinessLink'
 import LoadError from '../components/LoadError'
 import StatusBadge from '../components/StatusBadge'
 import { useApiData } from '../hooks/useApiData'
@@ -173,7 +174,7 @@ export default function Today({ 데이터_갱신_신호 = 0, 내_이름 = null, 
                   <span className="today-main">
                     <span className="today-name">{s.일정명}</span>
                     <span className="today-sub">
-                      {s.사업명}
+                      <BusinessLink id={s.사업_id}>{s.사업명}</BusinessLink>
                       {범위값 === '팀 전체' && s.담당자 ? ` · ${s.담당자}` : ''}
                     </span>
                   </span>
@@ -239,7 +240,9 @@ export default function Today({ 데이터_갱신_신호 = 0, 내_이름 = null, 
                 <li key={b.id} className="today-row">
                   <span className={`today-dday ${b.D < 0 ? 'schedule-dday-지연' : ''}`}>{디데이(b.D)}</span>
                   <span className="today-main">
-                    <span className="today-name">{사업라벨(b)}</span>
+                    <span className="today-name">
+                      <BusinessLink id={b.id}>{사업라벨(b)}</BusinessLink>
+                    </span>
                     <span className="today-sub">
                       종료 {b.종료일} · 진행률 {b.진행률 ?? 0}%
                       {범위값 === '팀 전체' && b.담당자 ? ` · ${b.담당자}` : ''}
