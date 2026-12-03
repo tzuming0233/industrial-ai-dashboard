@@ -133,10 +133,12 @@ def test_프로젝트_시스템_텍스트에_지침과_지식이_들어간다(cl
     assert projects.프로젝트_시스템_텍스트(None) == ""
 
     # 시스템 프롬프트 블록으로 붙고, 큰 지식이 매 턴 캐시되도록 cache_control이 걸린다.
+    # 맨 끝은 매일 바뀌는 '오늘 날짜' 블록(캐시 안 함)이라 프로젝트 블록은 그 바로 앞이다.
     블록들 = ai_agent._시스템_프롬프트_구성(텍스트)
-    assert 블록들[-1]["text"] == 텍스트
-    assert 블록들[-1]["cache_control"] == {"type": "ephemeral"}
-    assert ai_agent._시스템_프롬프트_구성("")[-1]["text"] != 텍스트
+    assert 블록들[-2]["text"] == 텍스트
+    assert 블록들[-2]["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in 블록들[-1]
+    assert all(b["text"] != 텍스트 for b in ai_agent._시스템_프롬프트_구성(""))
 
 
 def test_기존_사업연결_대화는_프로젝트로_이관된다(temp_db):

@@ -1539,6 +1539,11 @@
   background: var(--배경색);
 }
 
+.proposal-table td.proposal-cell-wrap {
+  white-space: normal;
+  min-width: 180px;
+}
+
 .proposal-actions {
   display: flex;
   gap: 8px;
@@ -2987,4 +2992,421 @@
 
 .project-capacity-fill-full {
   background: #d9534f;
+}
+
+/* ---------- 사업 일정 ---------- */
+
+.top-nav-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--보조텍스트색);
+  cursor: pointer;
+}
+
+.top-nav-bell:hover {
+  background: var(--배경색);
+  color: var(--본문색);
+}
+
+.top-nav-bell-count {
+  position: absolute;
+  top: 1px;
+  right: -2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--남색);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+
+.top-nav-bell-danger .top-nav-bell-count {
+  background: var(--엠버코랄);
+}
+
+.schedule-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.schedule-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.schedule-header-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding: 7px 14px;
+}
+
+.schedule-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--보조텍스트색);
+}
+
+.schedule-suggest {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--남색-연하게);
+}
+
+.schedule-suggest-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--남색-진하게);
+}
+
+.schedule-suggest-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.schedule-suggest-list .tag-chip {
+  background: var(--카드-배경);
+  color: var(--본문색);
+}
+
+.schedule-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.schedule-filters .btn {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+
+.schedule-select {
+  width: auto;
+  min-width: 140px;
+  max-width: 260px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.schedule-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.schedule-group-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.schedule-group-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--보조텍스트색);
+  background: var(--배경색);
+  border: 1px solid var(--테두리색);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+
+.schedule-group-danger {
+  color: var(--엠버코랄);
+}
+
+.schedule-group-today {
+  color: var(--남색-진하게);
+}
+
+.schedule-table {
+  table-layout: fixed;
+  min-width: 900px;
+}
+
+.schedule-table td {
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schedule-col-date {
+  width: 132px;
+}
+
+.schedule-col-dday {
+  width: 84px;
+}
+
+.schedule-col-category {
+  width: 96px;
+}
+
+.schedule-col-biz {
+  width: 24%;
+}
+
+.schedule-col-manager {
+  width: 112px;
+}
+
+.schedule-col-actions {
+  width: 164px;
+}
+
+.schedule-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-done-date {
+  display: block;
+  font-size: 11.5px;
+  color: var(--보조텍스트색);
+}
+
+.schedule-dday {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.schedule-dday-지연 {
+  color: var(--엠버코랄);
+}
+
+.schedule-dday-오늘 {
+  color: var(--남색-진하게);
+}
+
+.schedule-dday-완료 {
+  color: var(--보조텍스트색);
+  font-weight: 500;
+}
+
+.schedule-name {
+  font-weight: 600;
+}
+
+.schedule-table .schedule-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schedule-note {
+  display: block;
+  max-width: 360px;
+  font-size: 12px;
+  color: var(--보조텍스트색);
+  white-space: normal;
+}
+
+.schedule-category {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--테두리색);
+  color: var(--보조텍스트색);
+}
+
+.schedule-biz {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schedule-table td.schedule-actions {
+  text-align: right;
+  overflow: visible;
+  padding-left: 4px;
+}
+
+.schedule-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--테두리색);
+  border-radius: 999px;
+  background: var(--카드-배경);
+  color: var(--보조텍스트색);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.schedule-action-btn:hover {
+  border-color: var(--남색);
+  color: var(--남색-진하게);
+}
+
+.schedule-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 16px;
+  color: var(--보조텍스트색);
+  background: var(--카드-배경);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--카드-그림자);
+  text-align: center;
+}
+
+.schedule-empty-title {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--본문색);
+}
+
+.schedule-empty-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 760px;
+  margin-top: 10px;
+}
+
+/* 대시보드 맨 위 '다가오는 일정' 카드 */
+.schedule-alert-card {
+  padding: 14px 16px;
+  background: var(--카드-배경);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--카드-그림자);
+}
+
+.schedule-alert-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.schedule-alert-head .chart-title {
+  margin: 0;
+}
+
+.schedule-alert-more {
+  margin-left: auto;
+  font-size: 12px;
+  padding: 5px 12px;
+}
+
+.schedule-alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.schedule-alert-list li {
+  display: grid;
+  grid-template-columns: 72px minmax(120px, 1.2fr) minmax(120px, 2fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 4px;
+  font-size: 13px;
+  border-top: 1px solid var(--테두리색);
+}
+
+.schedule-alert-list li .schedule-sub {
+  margin: 0;
+}
+
+.schedule-alert-list .schedule-biz {
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .schedule-alert-list li {
+    grid-template-columns: 64px 1fr;
+  }
+  .schedule-alert-list li .schedule-biz,
+  .schedule-alert-list li .schedule-sub {
+    grid-column: 2;
+  }
+}
+
+/* 일정 탭의 메일 알림 설정 패널 */
+.notify-panel {
+  padding: 14px 16px;
+  background: var(--카드-배경);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--카드-그림자);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notify-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notify-panel-head .chart-title {
+  margin: 0;
+}
+
+.notify-close {
+  font-size: 12px;
+  padding: 5px 12px;
+}
+
+.notify-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.notify-form .text-input {
+  width: 300px;
+  max-width: 100%;
+}
+
+.notify-form .btn {
+  font-size: 13px;
+  padding: 7px 14px;
+}
+
+.notify-ok {
+  margin: 0;
+  font-size: 13px;
+  color: #147a52;
+}
+
+.btn-toggled {
+  background: var(--남색-연하게);
+  color: var(--남색-진하게);
+}
+
+@media (prefers-color-scheme: dark) {
+  .notify-ok {
+    color: #3fd9ab;
+  }
 }

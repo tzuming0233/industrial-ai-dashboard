@@ -158,6 +158,26 @@ SYSTEM_PROMPT = (
     "'L5 기준을 이렇게 바꿔줘'는 프레임워크 수정입니다). 레이어가 예전에 어떻게 바뀌어왔는지 궁금해하거나 "
     "특정 수정을 되돌리고 싶어하면, query_diagnosis_layer_history로 이력을 확인한 뒤 "
     "propose_restore_diagnosis_layer로 되돌리기를 제안하세요.\n"
+    "- '일정' 탭에는 사업별 세부 일정(제안·입찰 / 계약·착수 / 정산·종료 / 기타)이 있습니다. 사업현황의 "
+    "시작일·종료일과 별개로, 제안서 제출 마감·발표평가·계약 체결·착수계 제출·착수보고·대금 청구·정산 서류 "
+    "제출 같은 날짜를 여러 개 관리합니다. 일정 관련 요청은 이렇게 처리하세요: ① 대상 사업은 "
+    "query_business_status로 id를 확인하고, ② 기존 일정은 query_schedule로 확인한 뒤(같은 일정을 중복 "
+    "추가하지 않도록), ③ propose_add_schedule / propose_update_schedule / propose_delete_schedule로 "
+    "제안하세요. 사용자가 '착수보고 끝났어'처럼 완료를 알리면 propose_update_schedule로 done_date를 오늘로, "
+    "'중간보고 2주 미뤄줘'처럼 말하면 기존 예정일에서 계산한 새 due_date로 제안하세요. '다음 주 일정 뭐 "
+    "있어?', '지연된 거 있어?' 같은 질문은 query_schedule로 실제로 조회한 뒤 답하세요.\n"
+    "- 공고문·RFP·제안요청서·계약서·과업지시서·변경계약서처럼 날짜가 담긴 문서가 첨부되거나 프로젝트 지식에 "
+    "있으면, 그 안의 일정(제출 마감, 평가일, 계약일, 착수일, 보고일, 납품·종료일, 정산 기한 등)을 빠짐없이 "
+    "뽑아 propose_add_schedule로 한 번에 제안하세요. 각 일정의 source에는 근거(문서명과 조항·쪽수 등)를 "
+    "적고, 문서에 날짜가 명시되지 않은 일정은 추측해서 넣지 마세요('계약 후 7일 이내'처럼 상대 기한이면 "
+    "기준일로 계산하고 그 사실을 source에 밝히세요). 이미 등록된 일정과 날짜가 달라졌으면(예: 변경계약서) "
+    "추가가 아니라 propose_update_schedule로 바뀐 부분만 제안하고, 무엇이 어떻게 바뀌었는지 답변에서 "
+    "짚어주세요.\n"
+    "- 사업이 '계약 체결' 단계가 되었거나 사용자가 표준 일정을 잡아달라고 하면 get_standard_schedule로 "
+    "표준 일정 초안(시작일·종료일 기준 계산)을 받아 사용자 사정에 맞게 고친 뒤 propose_add_schedule로 "
+    "제안하세요. 표준 일정은 팀 관행을 반영한 초안일 뿐이므로, 사업 성격상 맞지 않는 항목은 빼고 그 이유를 "
+    "짧게 설명하세요. 사업현황 수정 제안을 마친 턴이라면(한 턴에 제안은 한 번) 다음 턴에 표준 일정을 "
+    "잡아드릴지 물어보세요.\n"
     "- 진단 결과를 보고서/요약 문서로 만들어달라는 요청을 받으면, query_diagnosis_sessions로 해당 세션의 "
     "레이어별 수준·메모·종합단계를 얻고 query_diagnosis_framework로 각 레이어 이름·기준 설명을 얻어 "
     "합친 뒤 create_file로 만드세요 — 대상명·진단일·종합단계를 먼저 제시하고, 레이어별로 코드·이름· "
@@ -841,6 +861,117 @@ TOOLS = [
         },
     },
     {
+        "name": "query_schedule",
+        "description": (
+            "사업별 세부 일정(제안·입찰/계약·착수/정산·종료/기타)을 조회한다. 각 일정에는 id, 사업_id, "
+            "사업명, 일정명, 분류, 예정일, 완료일, 담당자, 상태(완료/지연/오늘/예정), D_day, 메모, 근거가 "
+            "있다. 일정을 수정·삭제하자고 제안하기 전에 반드시 이걸로 정확한 일정 id를 확인하라."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "business_id": {"type": "integer", "description": "특정 사업의 일정만 볼 때 사업 id"},
+                "start_date": {"type": "string", "description": "예정일이 이 날짜 이후(YYYY-MM-DD)"},
+                "end_date": {"type": "string", "description": "예정일이 이 날짜 이전(YYYY-MM-DD)"},
+                "open_only": {"type": "boolean", "description": "true면 완료되지 않은 일정만"},
+                "manager": {"type": "string", "description": "담당자 이름(부분일치)"},
+            },
+        },
+    },
+    {
+        "name": "get_standard_schedule",
+        "description": (
+            "사업의 시작일(계약일)·종료일을 기준으로 팀 표준 일정 초안(계약 체결, 착수계 제출, 착수보고, "
+            "대금 청구, 사업 종료, 정산 서류 제출)을 계산해 돌려준다. 이미 같은 이름의 일정이 있거나 기준 "
+            "날짜가 없으면 건너뛴다. 저장하지 않는다 — 결과를 검토해 propose_add_schedule로 제안하라."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"business_id": {"type": "integer", "description": "사업 id"}},
+            "required": ["business_id"],
+        },
+    },
+    {
+        "name": "propose_add_schedule",
+        "description": (
+            "세부 일정 1건 이상을 추가하자고 제안한다. 실제로 저장하지 않고 화면에 미리보기를 띄워 사용자 "
+            "확인을 받기 위한 제안만 만든다. 사업 id는 반드시 query_business_status로 먼저 확인해야 한다. "
+            "여러 사업의 일정을 한 번에 제안해도 된다."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "business_id": {"type": "integer", "description": "사업 id"},
+                            "name": {"type": "string", "description": "일정명(예: 제안서 제출 마감, 착수보고)"},
+                            "category": {
+                                "type": "string",
+                                "enum": ["제안·입찰", "계약·착수", "정산·종료", "기타"],
+                                "description": "일정 분류",
+                            },
+                            "due_date": {"type": "string", "description": "예정일 YYYY-MM-DD"},
+                            "manager": {"type": "string", "description": "담당자(비우면 사업 담당자)"},
+                            "memo": {"type": "string", "description": "메모(시간·장소·준비물 등)"},
+                            "source": {"type": "string", "description": "근거(문서명·조항, '표준 일정', '대화' 등)"},
+                        },
+                        "required": ["business_id", "name", "category", "due_date"],
+                    },
+                },
+            },
+            "required": ["items"],
+        },
+    },
+    {
+        "name": "propose_update_schedule",
+        "description": (
+            "기존 세부 일정을 수정하자고 제안한다(날짜 변경, 완료 처리, 담당자·메모 변경 등). 바꿀 필드만 "
+            "넣는다. 완료 처리는 done_date에 완료한 날짜를, 완료 취소는 done_date에 빈 문자열을 넣는다. "
+            "실제로 저장하지 않고 화면에 미리보기를 띄워 사용자 확인을 받는다. schedule_id는 반드시 "
+            "query_schedule로 먼저 확인해야 한다."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "updates": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "schedule_id": {"type": "integer", "description": "일정 id"},
+                            "name": {"type": "string"},
+                            "category": {"type": "string", "enum": ["제안·입찰", "계약·착수", "정산·종료", "기타"]},
+                            "due_date": {"type": "string", "description": "새 예정일 YYYY-MM-DD"},
+                            "done_date": {"type": "string", "description": "완료일 YYYY-MM-DD, 완료 취소는 빈 문자열"},
+                            "manager": {"type": "string"},
+                            "memo": {"type": "string"},
+                            "source": {"type": "string", "description": "변경 근거(예: 변경계약서 3조)"},
+                        },
+                        "required": ["schedule_id"],
+                    },
+                },
+            },
+            "required": ["updates"],
+        },
+    },
+    {
+        "name": "propose_delete_schedule",
+        "description": (
+            "세부 일정 1건 이상을 삭제하자고 제안한다. 실제로 삭제하지 않고 화면에 삭제 대상 미리보기를 띄워 "
+            "사용자 확인을 받는다. id는 반드시 query_schedule로 먼저 확인해야 한다."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "schedule_ids": {"type": "array", "items": {"type": "integer"}, "description": "삭제할 일정 id 목록"},
+            },
+            "required": ["schedule_ids"],
+        },
+    },
+    {
         "name": "create_file",
         "description": (
             "사용자가 다운로드할 수 있는 실제 파일을 만든다. 확인 없이 즉시 만들어져 채팅에 다운로드 "
@@ -939,6 +1070,7 @@ def _도구_목록_결정(실제_모델: str) -> list:
     "propose_add_diagnosis", "propose_update_diagnosis",
     "propose_add_diagnosis_layer", "propose_update_diagnosis_layer", "propose_delete_diagnosis_layer",
     "propose_restore_diagnosis_layer",
+    "propose_add_schedule", "propose_update_schedule", "propose_delete_schedule",
 }
 
 # 스트리밍 중 "지금 뭘 하고 있는지" 화면에 보여주기 위한 도구별 상태 문구.
@@ -973,6 +1105,11 @@ _도구_상태_문구 = {
     "propose_delete_diagnosis_layer": "삭제할 레이어를 정리하는 중...",
     "query_diagnosis_layer_history": "레이어 변경 이력을 조회하는 중...",
     "propose_restore_diagnosis_layer": "되돌릴 내용을 정리하는 중...",
+    "query_schedule": "사업 일정을 조회하는 중...",
+    "get_standard_schedule": "표준 일정을 계산하는 중...",
+    "propose_add_schedule": "추가할 일정을 정리하는 중...",
+    "propose_update_schedule": "바꿀 일정을 정리하는 중...",
+    "propose_delete_schedule": "삭제할 일정을 정리하는 중...",
     "create_file": "파일을 만드는 중...",
     "ask_clarifying_question": "질문을 정리하는 중...",
     "web_search": "웹을 검색하는 중...",
@@ -1494,6 +1631,58 @@ def 노트_위키_정리(내용: str, api_key: str | None = None) -> str:
     return _텍스트_추출(response).strip()
 
 
+def _일정_저장소():
+    # ai_agent.py는 원래 자체 커넥션으로 SQLite를 읽지만, 일정은 상태·D-day 계산과 날짜 정규화를
+    # 화면(API)과 똑같이 맞춰야 해서 repository.py 함수를 그대로 쓴다(지연 import: 순환 방지).
+    from backend.app import repository as repo
+
+    return repo
+
+
+def query_schedule(
+    사업_id: int | None = None, 시작: str | None = None, 끝: str | None = None,
+    미완료만: bool = False, 담당자: str | None = None,
+) -> list[dict]:
+    repo = _일정_저장소()
+    필드 = ["id", "사업_id", "사업명", "일정명", "분류", "예정일", "완료일", "담당자", "상태", "D_day", "메모", "근거"]
+    목록 = repo.사업일정_목록(사업_id, 시작, 끝, 미완료만, 담당자)
+    return [{k: 항목.get(k) for k in 필드} for 항목 in 목록[:200]]
+
+
+def get_standard_schedule(사업_id: int) -> dict:
+    return _일정_저장소().표준_일정_계산(사업_id)
+
+
+def _일정_항목_검증(항목: dict, 필수: bool) -> None:
+    repo = _일정_저장소()
+    for 필드 in ("예정일", "완료일"):
+        if 항목.get(필드):
+            repo._날짜_정규화(항목[필드])  # 잘못된 날짜면 ValueError → 모델에게 오류로 돌아간다
+    if 필수 and not 항목.get("예정일"):
+        raise ValueError(f"'{항목.get('일정명', '')}'의 예정일(due_date)이 없습니다.")
+
+
+def propose_add_schedule(일정목록: list[dict]) -> dict:
+    if not 일정목록:
+        raise ValueError("추가할 일정이 없습니다.")
+    for 항목 in 일정목록:
+        _일정_항목_검증(항목, 필수=True)
+    return {"확인": f"일정 {len(일정목록)}건 추가를 제안했습니다. 화면에서 확인 후 반영됩니다."}
+
+
+def propose_update_schedule(변경목록: list[dict]) -> dict:
+    repo = _일정_저장소()
+    for 항목 in 변경목록:
+        if repo.사업일정_단건조회(항목.get("일정_id", -1)) is None:
+            raise ValueError(f"일정 id {항목.get('일정_id')}을(를) 찾을 수 없습니다. query_schedule로 확인하세요.")
+        _일정_항목_검증(항목, 필수=False)
+    return {"확인": f"일정 {len(변경목록)}건 수정을 제안했습니다. 화면에서 확인 후 반영됩니다."}
+
+
+def propose_delete_schedule(일정_id_목록: list[int]) -> dict:
+    return {"확인": f"일정 {len(일정_id_목록)}건 삭제를 제안했습니다. 화면에서 확인 후 반영됩니다."}
+
+
 _상위_키_매핑 = {
     "query_business_status": {
         "query": "검색어", "category": "사업구분", "type": "구분", "stage": "사업단계",
@@ -1527,6 +1716,14 @@ _상위_키_매핑 = {
     "propose_delete_diagnosis_layer": {"code": "코드"},
     "query_diagnosis_layer_history": {"code": "코드"},
     "propose_restore_diagnosis_layer": {"version_id": "버전_id"},
+    "query_schedule": {
+        "business_id": "사업_id", "start_date": "시작", "end_date": "끝",
+        "open_only": "미완료만", "manager": "담당자",
+    },
+    "get_standard_schedule": {"business_id": "사업_id"},
+    "propose_add_schedule": {"items": "일정목록"},
+    "propose_update_schedule": {"updates": "변경목록"},
+    "propose_delete_schedule": {"schedule_ids": "일정_id_목록"},
     "create_file": {"filename": "파일명", "content": "내용"},
     "ask_clarifying_question": {"question": "질문", "options": "선택지"},
 }
@@ -1553,6 +1750,11 @@ _진단평가항목_키_매핑 = {"layer_code": "레이어코드", "level": "수
 _진단수준항목_키_매핑 = {"level": "수준", "name": "이름", "description": "설명"}
 
 
+_일정항목_키_매핑 = {
+    "business_id": "사업_id", "schedule_id": "일정_id", "name": "일정명", "category": "분류",
+    "due_date": "예정일", "done_date": "완료일", "manager": "담당자", "memo": "메모", "source": "근거",
+}
+
 def _키_변환(항목: dict, 매핑: dict) -> dict:
     return {매핑.get(k, k): v for k, v in 항목.items()}
 
@@ -1570,6 +1772,10 @@ def _도구_인자_한글화(name: str, tool_input: dict) -> dict:
         변환됨["인력목록"] = [_키_변환(항목, _인력항목_키_매핑) for 항목 in 변환됨.get("인력목록", [])]
     elif name in ("propose_add_diagnosis", "propose_update_diagnosis"):
         변환됨["평가목록"] = [_키_변환(항목, _진단평가항목_키_매핑) for 항목 in 변환됨.get("평가목록", [])]
+    elif name == "propose_add_schedule":
+        변환됨["일정목록"] = [_키_변환(항목, _일정항목_키_매핑) for 항목 in 변환됨.get("일정목록", [])]
+    elif name == "propose_update_schedule":
+        변환됨["변경목록"] = [_키_변환(항목, _일정항목_키_매핑) for 항목 in 변환됨.get("변경목록", [])]
     elif name == "propose_add_diagnosis_layer":
         변환됨["수준들"] = [_키_변환(항목, _진단수준항목_키_매핑) for 항목 in 변환됨.get("수준들", [])]
     return 변환됨
@@ -1636,6 +1842,16 @@ def _도구_실행(name: str, tool_input: dict):
         return query_diagnosis_layer_history(**tool_input)
     if name == "propose_restore_diagnosis_layer":
         return propose_restore_diagnosis_layer(**tool_input)
+    if name == "query_schedule":
+        return query_schedule(**tool_input)
+    if name == "get_standard_schedule":
+        return get_standard_schedule(**tool_input)
+    if name == "propose_add_schedule":
+        return propose_add_schedule(**tool_input)
+    if name == "propose_update_schedule":
+        return propose_update_schedule(**tool_input)
+    if name == "propose_delete_schedule":
+        return propose_delete_schedule(**tool_input)
     if name == "create_file":
         return create_file(**tool_input)
     if name == "ask_clarifying_question":
@@ -1824,7 +2040,20 @@ def _시스템_프롬프트_구성(프로젝트_시스템: str = "") -> list[dic
         # 캐시 지점을 둔다 — 두 번째 턴부터는 앞의 SYSTEM_PROMPT·고정 노트·프로젝트 블록이
         # 모두 캐시에서 읽혀 지식 파일이 커도 비용이 크게 줄어든다.
         블록들.append({"type": "text", "text": 프로젝트_시스템, "cache_control": {"type": "ephemeral"}})
+    # '다음 주', '2주 미뤄줘' 같은 날짜 표현을 환산하려면 오늘 날짜가 필요한데 지금까지 프롬프트에
+    # 없었다. 하루 단위로만 바뀌므로 캐시된 블록들 뒤에 붙여 앞쪽 캐시는 그대로 쓴다.
+    블록들.append({"type": "text", "text": _오늘_안내()})
     return 블록들
+
+
+_요일 = "월화수목금토일"
+
+
+def _오늘_안내() -> str:
+    import datetime as _dt
+
+    오늘 = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).date()
+    return f"[오늘은 {오늘.isoformat()} ({_요일[오늘.weekday()]}요일, 한국 시간)입니다.]"
 
 
 def 질의하기(

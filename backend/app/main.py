@@ -4,6 +4,7 @@ app.py(Streamlit)와 완전히 같은 backend.app.repository를 사용하므로,
 DB 스키마/쿼리 로직은 이 파일에서 새로 만들지 않는다.
 """
 
+import asyncio
 import os
 import sqlite3
 from pathlib import Path
@@ -16,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from backend.app import auth, repository as repo
+from backend.app import notify
 from backend.app.files import 엑셀로_변환
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -50,6 +52,24 @@ def _시작시_DB_준비():
     repo.노트_DB_준비()
     repo.생성파일_DB_준비()
     repo.제조AI진단_DB_준비()
+    repo.사업일정_DB_준비()
+
+
+# 일정 요약 메일 — SMTP 설정이 있을 때만 백그라운드 루프를 띄운다(테스트·로컬에선 안 뜸).
+_알림_작업: asyncio.Task | None = None
+
+
+@app.on_event("startup")
+async def _알림_루프_시작():
+    global _알림_작업
+    if notify.SMTP_설정() is not None:
+        _알림_작업 = asyncio.create_task(notify.알림_루프())
+
+
+@app.on_event("shutdown")
+async def _알림_루프_정지():
+    if _알림_작업 is not None:
+        _알림_작업.cancel()
 
 
 class 회원가입_요청(BaseModel):
@@ -266,6 +286,7 @@ from backend.app.notes import router as _노트_라우터  # noqa: E402
 from backend.app.data_management import router as _데이터관리_라우터  # noqa: E402
 from backend.app.projects import router as _프로젝트_라우터  # noqa: E402
 from backend.app.ai_diagnosis import router as _AI진단_라우터  # noqa: E402
+from backend.app.schedule import router as _일정_라우터  # noqa: E402
 
 app.include_router(_채팅_라우터)
 app.include_router(_온톨로지_라우터)
@@ -273,3 +294,5 @@ app.include_router(_노트_라우터)
 app.include_router(_데이터관리_라우터)
 app.include_router(_프로젝트_라우터)
 app.include_router(_AI진단_라우터)
+app.include_router(_일정_라우터)
+app.include_router(notify.router)

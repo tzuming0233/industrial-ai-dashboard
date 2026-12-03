@@ -12,6 +12,9 @@ function 값표시(v: unknown): string {
   return String(v)
 }
 
+// 긴 설명이 들어가는 열은 줄바꿈을 허용한다 — 좁은 채팅 패널에서 한 줄로 늘어나 핵심 열을 밀어내지 않게.
+const 줄바꿈_열 = new Set(['변경', '근거', '메모'])
+
 function 행테이블({ 행 }: { 행: Record<string, unknown>[] }) {
   if (!행.length) return <p className="proposal-empty">표시할 항목이 없습니다.</p>
   const 컬럼 = Object.keys(행[0])
@@ -29,7 +32,9 @@ function 행테이블({ 행 }: { 행: Record<string, unknown>[] }) {
           {행.map((row, i) => (
             <tr key={i}>
               {컬럼.map((c) => (
-                <td key={c}>{값표시(row[c])}</td>
+                <td key={c} className={줄바꿈_열.has(c) ? 'proposal-cell-wrap' : undefined}>
+                  {값표시(row[c])}
+                </td>
               ))}
             </tr>
           ))}
@@ -48,6 +53,27 @@ export default function ProposalCard({ 요약, 처리중, onApply, onCancel }: P
         <p className="proposal-error">{요약.오류}</p>
       ) : (
         <>
+          {유형 === 'propose_add_schedule' && (
+            <>
+              <p className="proposal-caption">일정 {요약.행?.length ?? 0}건을 추가합니다.</p>
+              {요약.행 && <행테이블 행={요약.행} />}
+            </>
+          )}
+
+          {유형 === 'propose_update_schedule' && (
+            <>
+              <p className="proposal-caption">일정 {요약.행?.length ?? 0}건을 이렇게 바꿉니다.</p>
+              {요약.행 && <행테이블 행={요약.행} />}
+            </>
+          )}
+
+          {유형 === 'propose_delete_schedule' && (
+            <>
+              <p className="proposal-warning">일정 {요약.행?.length ?? 0}건이 삭제됩니다.</p>
+              {요약.행 && <행테이블 행={요약.행} />}
+            </>
+          )}
+
           {(유형 === '업로드' || 유형 === 'propose_add_business') && (
             <>
               {요약.경고?.map((w, i) => (

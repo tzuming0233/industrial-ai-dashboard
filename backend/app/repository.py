@@ -213,6 +213,12 @@ def 계정_DB_준비():
             )
             """
         )
+        # 일정 알림 메일용 — 기존 DB에는 컬럼만 덧붙인다(데이터 유지).
+        기존_컬럼 = {row[1] for row in conn.execute("PRAGMA table_info(계정)")}
+        if "이메일" not in 기존_컬럼:
+            conn.execute("ALTER TABLE 계정 ADD COLUMN 이메일 TEXT DEFAULT ''")
+        if "일정알림_범위" not in 기존_컬럼:
+            conn.execute("ALTER TABLE 계정 ADD COLUMN 일정알림_범위 TEXT DEFAULT '내 담당'")
         conn.commit()
     finally:
         conn.close()
@@ -2067,3 +2073,402 @@ def 제조AI진단_응답_일괄저장(세션_id: int, 응답_리스트: list[di
     finally:
         conn.close()
     제조AI진단_세션_목록.clear()
+
+
+# ---------------- 사업 일정 ----------------
+# 사업마다 시작일·종료일 외에 제안 마감·계약·착수·정산 같은 세부 일정을 여러 개 둔다.
+# 입력은 주로 AI 채팅의 제안(문서 추출·표준 일정·대화)으로 들어오고, 화면은 조회 위주다.
+
+일정_분류_옵션 = ["제안·입찰", "계약·착수", "정산·종료", "기타"]
+
+# 서버(AWS)는 UTC로 돌기 때문에 date.today()를 그대로 쓰면 한국 시간 00~09시에 하루가
+# 어긋난다. 한국은 서머타임이 없으므로 고정 +9시간으로 계산한다(tzdata 패키지 불필요).
+_한국시간 = _dt.timezone(_dt.timedelta(hours=9))
+
+
+def 오늘_한국() -> _dt.date:
+    return _dt.datetime.now(_한국시간).date()
+
+
+def 사업일정_DB_준비():
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS 사업일정 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                사업_id INTEGER NOT NULL,
+                일정명 TEXT NOT NULL,
+                분류 TEXT DEFAULT '기타',
+                예정일 TEXT NOT NULL,
+                완료일 TEXT,
+                담당자 TEXT DEFAULT '',
+                메모 TEXT DEFAULT '',
+                근거 TEXT DEFAULT '',
+                작성자 TEXT,
+                생성일시 TEXT,
+                수정일시 TEXT
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_사업일정_사업_id ON 사업일정 (사업_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_사업일정_예정일 ON 사업일정 (예정일)")
+        # 일정 요약 메일을 같은 날 두 번 보내지 않도록(서버 재시작·여러 프로세스) 발송 전에
+        # 먼저 (계정, 날짜, 종류) 자리를 선점한다.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS 메일발송로그 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                계정_id INTEGER NOT NULL,
+                날짜 TEXT NOT NULL,
+                종류 TEXT NOT NULL,
+                발송일시 TEXT,
+                결과 TEXT,
+                UNIQUE (계정_id, 날짜, 종류)
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _날짜_정규화(값) -> str | None:
+    """'2026-03-05', '2026.3.5', '2026/03/05', datetime 등을 'YYYY-MM-DD'로 맞춘다.
+    해석할 수 없으면 ValueError — 잘못된 날짜가 조용히 저장돼 정렬·지연 판정이 틀어지는 걸 막는다."""
+    if 값 is None or (isinstance(값, str) and not 값.strip()):
+        return None
+    if isinstance(값, _dt.datetime):
+        return 값.date().isoformat()
+    if isinstance(값, _dt.date):
+        return 값.isoformat()
+    텍스트 = str(값).strip()
+    m = re.match(r"^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})", 텍스트)
+    if not m:
+        raise ValueError(f"날짜 형식을 알 수 없습니다: {값}")
+    return _dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+
+
+def 일정_상태(예정일: str | None, 완료일: str | None, 오늘: _dt.date | None = None) -> str:
+    """완료 / 지연(예정일이 지났는데 미완료) / 오늘 / 예정."""
+    if 완료일:
+        return "완료"
+    if not 예정일:
+        return "예정"
+    오늘 = 오늘 or 오늘_한국()
+    날짜 = _dt.date.fromisoformat(예정일)
+    if 날짜 < 오늘:
+        return "지연"
+    if 날짜 == 오늘:
+        return "오늘"
+    return "예정"
+
+
+def 사업일정_목록(
+    사업_id: int | None = None,
+    시작: str | None = None,
+    끝: str | None = None,
+    미완료만: bool = False,
+    담당자: str | None = None,
+) -> list[dict]:
+    """일정 목록 + 사업 이름·사업 담당자·상태·D-day를 붙여 돌려준다(예정일 순).
+    일정 담당자가 비어 있으면 사업 담당자를 담당자로 본다."""
+    조건, 값들 = [], []
+    if 사업_id is not None:
+        조건.append("s.사업_id = ?")
+        값들.append(int(사업_id))
+    if 시작:
+        조건.append("s.예정일 >= ?")
+        값들.append(_날짜_정규화(시작))
+    if 끝:
+        조건.append("s.예정일 <= ?")
+        값들.append(_날짜_정규화(끝))
+    if 미완료만:
+        조건.append("(s.완료일 IS NULL OR s.완료일 = '')")
+    if 담당자:
+        조건.append("COALESCE(NULLIF(s.담당자, ''), b.담당자, '') LIKE ?")
+        값들.append(f"%{담당자}%")
+    where = f"WHERE {' AND '.join(조건)}" if 조건 else ""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            f"""
+            SELECT s.*, b.업체명, b.용역명, b.사업단계,
+                   COALESCE(NULLIF(s.담당자, ''), b.담당자, '') AS 실담당자
+            FROM 사업일정 s LEFT JOIN 사업현황 b ON b.id = s.사업_id
+            {where}
+            ORDER BY s.예정일, s.id
+            """,
+            값들,
+        ).fetchall()
+    finally:
+        conn.close()
+    오늘 = 오늘_한국()
+    결과 = []
+    for row in rows:
+        항목 = dict(row)
+        항목["담당자"] = 항목.pop("실담당자")
+        항목["사업명"] = f"{항목.get('업체명') or ''} · {항목.get('용역명') or ''}".strip(" ·")
+        항목["상태"] = 일정_상태(항목["예정일"], 항목.get("완료일"), 오늘)
+        항목["D_day"] = (_dt.date.fromisoformat(항목["예정일"]) - 오늘).days
+        결과.append(항목)
+    return 결과
+
+
+def 사업일정_단건조회(일정_id: int) -> dict | None:
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT s.*, b.업체명, b.용역명 FROM 사업일정 s
+            LEFT JOIN 사업현황 b ON b.id = s.사업_id WHERE s.id = ?
+            """,
+            (int(일정_id),),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _사업명_조회(conn: sqlite3.Connection, 사업_id: int) -> str | None:
+    행 = conn.execute("SELECT 업체명, 용역명 FROM 사업현황 WHERE id = ?", (int(사업_id),)).fetchone()
+    if 행 is None:
+        return None
+    return f"{행[0] or ''} · {행[1] or ''}".strip(" ·")
+
+
+def _분류_정규화(값) -> str:
+    값 = (값 or "").strip()
+    return 값 if 값 in 일정_분류_옵션 else "기타"
+
+
+def 사업일정_추가(항목: dict, 작성자: str = "") -> int:
+    """일정 1건 추가. 사업이 없거나 날짜가 잘못되면 ValueError."""
+    예정일 = _날짜_정규화(항목.get("예정일"))
+    if not 예정일:
+        raise ValueError("예정일이 필요합니다.")
+    일정명 = (항목.get("일정명") or "").strip()
+    if not 일정명:
+        raise ValueError("일정명이 필요합니다.")
+    지금 = _dt.datetime.now().isoformat(timespec="seconds")
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        사업명 = _사업명_조회(conn, 항목.get("사업_id"))
+        if 사업명 is None:
+            raise ValueError(f"사업#{항목.get('사업_id')}을(를) 찾을 수 없습니다.")
+        cur = conn.execute(
+            """
+            INSERT INTO 사업일정 (사업_id, 일정명, 분류, 예정일, 완료일, 담당자, 메모, 근거,
+                                  작성자, 생성일시, 수정일시)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                int(항목["사업_id"]), 일정명, _분류_정규화(항목.get("분류")), 예정일,
+                _날짜_정규화(항목.get("완료일")), 항목.get("담당자") or "", 항목.get("메모") or "",
+                항목.get("근거") or "", 작성자 or "미상", 지금, 지금,
+            ),
+        )
+        _이력_저장(conn, 항목["사업_id"], 사업명, "일정", f"일정 추가: {일정명} ({예정일})", 작성자)
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+_일정_수정_가능_필드 = ["일정명", "분류", "예정일", "완료일", "담당자", "메모", "근거"]
+
+
+def 사업일정_수정(일정_id: int, 변경필드: dict, 작성자: str = "") -> None:
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.row_factory = sqlite3.Row
+        기존 = conn.execute("SELECT * FROM 사업일정 WHERE id = ?", (int(일정_id),)).fetchone()
+        if 기존 is None:
+            raise ValueError(f"일정#{일정_id}을(를) 찾을 수 없습니다.")
+        기존 = dict(기존)
+        변경내용, set절, 값들 = [], [], []
+        for 필드 in _일정_수정_가능_필드:
+            if 필드 not in 변경필드:
+                continue
+            새값 = 변경필드[필드]
+            if 필드 in ("예정일", "완료일"):
+                새값 = _날짜_정규화(새값)
+                if 필드 == "예정일" and not 새값:
+                    raise ValueError("예정일은 비울 수 없습니다.")
+            elif 필드 == "분류":
+                새값 = _분류_정규화(새값)
+            else:
+                새값 = (새값 or "").strip() if isinstance(새값, str) or 새값 is None else str(새값)
+            if (기존.get(필드) or None) != (새값 or None):
+                변경내용.append(f"{필드}: {기존.get(필드) or '-'} → {새값 or '-'}")
+                set절.append(f"{필드} = ?")
+                값들.append(새값)
+        if not set절:
+            return
+        set절.append("수정일시 = ?")
+        값들.append(_dt.datetime.now().isoformat(timespec="seconds"))
+        conn.execute(f"UPDATE 사업일정 SET {', '.join(set절)} WHERE id = ?", 값들 + [int(일정_id)])
+        사업명 = _사업명_조회(conn, 기존["사업_id"]) or f"사업#{기존['사업_id']}"
+        _이력_저장(
+            conn, 기존["사업_id"], 사업명, "일정",
+            f"일정 수정({기존['일정명']}): " + "; ".join(변경내용), 작성자,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def 사업일정_삭제(일정_id: int, 작성자: str = "") -> None:
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        기존 = conn.execute(
+            "SELECT 사업_id, 일정명, 예정일 FROM 사업일정 WHERE id = ?", (int(일정_id),)
+        ).fetchone()
+        if 기존 is None:
+            return
+        conn.execute("DELETE FROM 사업일정 WHERE id = ?", (int(일정_id),))
+        사업명 = _사업명_조회(conn, 기존[0]) or f"사업#{기존[0]}"
+        _이력_저장(conn, 기존[0], 사업명, "일정", f"일정 삭제: {기존[1]} ({기존[2]})", 작성자)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# 표준 일정 초안 — KPC 실제 관행에 맞춰 조정이 필요한 기본값이다. 기준일(계약일=시작일,
+# 종료일)로부터의 일수로 정의하고, AI가 사업에 맞게 계산해 '제안'만 한다(사용자가 확인해야 등록).
+# 제안·입찰 일정은 사업마다 공고문에 따라 제각각이라 고정 간격을 두지 않고, 공고문·RFP에서
+# 날짜를 뽑아 등록하도록 안내한다.
+표준_일정_템플릿 = [
+    {"일정명": "계약 체결", "분류": "계약·착수", "기준": "시작일", "일수": 0},
+    {"일정명": "착수계 제출", "분류": "계약·착수", "기준": "시작일", "일수": 7},
+    {"일정명": "착수보고", "분류": "계약·착수", "기준": "시작일", "일수": 14},
+    {"일정명": "대금 청구", "분류": "정산·종료", "기준": "종료일", "일수": 0},
+    {"일정명": "사업 종료", "분류": "정산·종료", "기준": "종료일", "일수": 0},
+    {"일정명": "정산 서류 제출", "분류": "정산·종료", "기준": "종료일", "일수": 14},
+]
+
+
+def 표준_일정_계산(사업_id: int) -> dict:
+    """사업의 시작일·종료일로 표준 일정 초안을 계산한다. 이미 같은 이름의 일정이 있으면 뺀다."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        행 = conn.execute(
+            "SELECT 업체명, 용역명, 시작일, 종료일, 담당자 FROM 사업현황 WHERE id = ?", (int(사업_id),)
+        ).fetchone()
+        if 행 is None:
+            raise ValueError(f"사업#{사업_id}을(를) 찾을 수 없습니다.")
+        기존_이름 = {
+            r[0] for r in conn.execute("SELECT 일정명 FROM 사업일정 WHERE 사업_id = ?", (int(사업_id),))
+        }
+    finally:
+        conn.close()
+    업체명, 용역명, 시작일, 종료일, 담당자 = 행
+    기준일 = {}
+    for 키, 값 in (("시작일", 시작일), ("종료일", 종료일)):
+        try:
+            정규 = _날짜_정규화(값)
+        except ValueError:
+            정규 = None
+        if 정규:
+            기준일[키] = _dt.date.fromisoformat(정규)
+    제안, 건너뜀 = [], []
+    for t in 표준_일정_템플릿:
+        if t["일정명"] in 기존_이름:
+            건너뜀.append(f"{t['일정명']}(이미 있음)")
+            continue
+        기준 = 기준일.get(t["기준"])
+        if 기준 is None:
+            건너뜀.append(f"{t['일정명']}({t['기준']} 없음)")
+            continue
+        제안.append(
+            {
+                "사업_id": int(사업_id),
+                "일정명": t["일정명"],
+                "분류": t["분류"],
+                "예정일": (기준 + _dt.timedelta(days=t["일수"])).isoformat(),
+                "담당자": 담당자 or "",
+                "근거": f"표준 일정({t['기준']} {'+' if t['일수'] >= 0 else ''}{t['일수']}일)",
+            }
+        )
+    return {
+        "사업명": f"{업체명 or ''} · {용역명 or ''}".strip(" ·"),
+        "시작일": 기준일.get("시작일").isoformat() if "시작일" in 기준일 else None,
+        "종료일": 기준일.get("종료일").isoformat() if "종료일" in 기준일 else None,
+        "제안_일정": 제안,
+        "건너뜀": 건너뜀,
+    }
+
+
+# ---------------- 일정 알림 메일 설정·발송 기록 ----------------
+
+일정알림_범위_옵션 = ["내 담당", "팀 전체"]
+
+
+def 계정_단건조회(사용자_id: int) -> dict | None:
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT id, 이름, 이메일, 일정알림_범위 FROM 계정 WHERE id = ?", (사용자_id,)
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def 계정_알림설정_저장(사용자_id: int, 이메일: str, 범위: str) -> None:
+    if 범위 not in 일정알림_범위_옵션:
+        raise ValueError(f"알림 범위는 {', '.join(일정알림_범위_옵션)} 중 하나여야 합니다.")
+    이메일 = (이메일 or "").strip()
+    if 이메일 and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", 이메일):
+        raise ValueError("이메일 주소 형식이 올바르지 않습니다.")
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute(
+            "UPDATE 계정 SET 이메일 = ?, 일정알림_범위 = ? WHERE id = ?", (이메일, 범위, 사용자_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def 메일받는_계정_목록() -> list[dict]:
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT id, 이름, 이메일, 일정알림_범위 FROM 계정 WHERE COALESCE(이메일, '') <> '' ORDER BY id"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def 메일발송_선점(계정_id: int, 날짜: str, 종류: str) -> bool:
+    """오늘 이 계정에 이 종류 메일을 보낼 자리를 잡는다. 이미 누가 잡았으면 False."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute(
+            "INSERT INTO 메일발송로그 (계정_id, 날짜, 종류, 발송일시, 결과) VALUES (?, ?, ?, ?, '발송중')",
+            (계정_id, 날짜, 종류, _dt.datetime.now(_한국시간).isoformat(timespec="seconds")),
+        )
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError:
+        return False
+    finally:
+        conn.close()
+
+
+def 메일발송_결과_기록(계정_id: int, 날짜: str, 종류: str, 결과: str) -> None:
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute(
+            "UPDATE 메일발송로그 SET 결과 = ?, 발송일시 = ? WHERE 계정_id = ? AND 날짜 = ? AND 종류 = ?",
+            (결과, _dt.datetime.now(_한국시간).isoformat(timespec="seconds"), 계정_id, 날짜, 종류),
+        )
+        conn.commit()
+    finally:
+        conn.close()

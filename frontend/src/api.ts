@@ -662,3 +662,48 @@ export const saveAiDiagnosisResponses = (id: number, 응답: AI진단_응답[]) 
 
 export const deleteAiDiagnosisSession = (id: number) =>
   api<{ ok: boolean }>(`/api/ai-diagnosis/sessions/${id}`, { method: 'DELETE' })
+
+// ---------- 사업 일정 ----------
+// 일정의 추가·수정·삭제·완료 처리는 AI 채팅의 제안(확인 카드)으로만 들어오고, 여기선 조회만 한다.
+
+export type 일정_상태 = '완료' | '지연' | '오늘' | '예정'
+
+export type 일정행 = {
+  id: number
+  사업_id: number
+  사업명: string
+  사업단계: string | null
+  일정명: string
+  분류: string
+  예정일: string
+  완료일: string | null
+  담당자: string
+  메모: string | null
+  근거: string | null
+  상태: 일정_상태
+  D_day: number
+}
+
+export type 일정_알림 = { 오늘: string; 지연: 일정행[]; 다가오는: 일정행[] }
+
+export const 일정_분류_목록 = ['제안·입찰', '계약·착수', '정산·종료', '기타'] as const
+
+export const getSchedules = () => api<일정행[]>('/api/schedule')
+
+export const getScheduleAlerts = () => api<일정_알림>('/api/schedule/alerts')
+
+export type 알림_설정 = {
+  이메일: string
+  범위: string
+  범위_옵션: string[]
+  // 서버에 SMTP 설정이 있어야 실제로 메일이 나간다 — 없으면 주소만 저장된다.
+  발송_가능: boolean
+  발송_시각: number
+}
+
+export const getNotifySettings = () => api<알림_설정>('/api/notify/settings')
+
+export const saveNotifySettings = (이메일: string, 범위: string) =>
+  api<알림_설정>('/api/notify/settings', { method: 'PUT', body: JSON.stringify({ 이메일, 범위 }) })
+
+export const sendTestNotify = () => api<{ ok: boolean; 받는이: string }>('/api/notify/test', { method: 'POST' })
