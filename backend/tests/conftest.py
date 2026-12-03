@@ -63,6 +63,7 @@ def temp_db(tmp_path, monkeypatch):
     repo.노트_DB_준비()
     repo.생성파일_DB_준비()
     repo.제조AI진단_DB_준비()
+    repo.사업일정_DB_준비()
     repo.사업현황_컬럼_보강()
     return db_path
 

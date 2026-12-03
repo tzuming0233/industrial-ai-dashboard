@@ -12,6 +12,7 @@ import {
   login,
   logout,
   getBusiness,
+  getScheduleAlerts,
   signup,
   API오류,
   세션_만료_이벤트,
@@ -22,7 +23,7 @@ import {
   type 프로젝트_상세,
 } from './api'
 import Sidebar from './components/Sidebar'
-import ChatMain from './components/ChatMain'
+import ChatMain, { type 외부_채팅_요청 } from './components/ChatMain'
 import ProjectForm from './components/ProjectForm'
 import ProjectPage from './components/ProjectPage'
 import Icon from './components/Icon'
@@ -41,6 +42,7 @@ function 저장된_탭_불러오기(): Tab {
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const RevenueTable = lazy(() => import('./pages/RevenueTable'))
 const Milestone = lazy(() => import('./pages/Milestone'))
+const Schedule = lazy(() => import('./pages/Schedule'))
 const Notes = lazy(() => import('./pages/Notes'))
 const DataManagement = lazy(() => import('./pages/DataManagement'))
 const AiDiagnosis = lazy(() => import('./pages/AiDiagnosis'))
@@ -78,6 +80,10 @@ function App() {
   // 사이드 채팅에서 메시지 전송·제안 적용/취소가 끝날 때마다 증가 — 지금 보고 있는
   // 탭(예: 위키의 그래프 뷰)이 DB 변경을 놓치지 않고 다시 불러오게 하는 공용 신호.
   const [데이터_갱신_신호, set데이터_갱신_신호] = useState(0)
+  // 일정 탭 등에서 'AI에게 요청'한 내용을 사이드 채팅으로 넘기는 통로(번호가 바뀔 때마다 한 번 처리).
+  const [외부_채팅_요청값, set외부_채팅_요청값] = useState<외부_채팅_요청 | null>(null)
+  // 상단 알림 종 — 지연·오늘 마감 일정 수. 데이터가 바뀌거나 10분마다 다시 센다.
+  const [일정_알림, set일정_알림] = useState<{ 지연: number; 다가오는: number } | null>(null)
   // 클로드 앱 단축키: Ctrl/Cmd+K로 대화 검색에 포커스, Ctrl/Cmd+Shift+O로 새 대화.
   // Sidebar가 검색창을 소유하고 있어 "포커스해라" 신호를 boolean으로 내려보낸다 — 탭을
   // 클릭해서 Sidebar가 그냥 새로 마운트될 때는 포커스를 훔치면 안 되므로, 카운터가 아니라
@@ -171,6 +177,31 @@ function App() {
       취소됨 = true
     }
   }, [인증됨, 초기화_재시도])
+
+  useEffect(() => {
+    if (!인증됨) return
+    let 취소됨 = false
+    function 불러오기() {
+      getScheduleAlerts()
+        .then((r) => {
+          if (!취소됨) set일정_알림({ 지연: r.지연.length, 다가오는: r.다가오는.length })
+        })
+        .catch(() => {
+          /* 알림 종은 보조 정보라 실패해도 조용히 넘어간다(일정 탭에서 오류를 보여준다) */
+        })
+    }
+    불러오기()
+    const 타이머 = window.setInterval(불러오기, 10 * 60 * 1000)
+    return () => {
+      취소됨 = true
+      window.clearInterval(타이머)
+    }
+  }, [인증됨, 데이터_갱신_신호])
+
+  function AI에게_요청(텍스트: string, 바로_보내기: boolean) {
+    set채팅_접힘(false)
+    set외부_채팅_요청값((prev) => ({ 번호: (prev?.번호 ?? 0) + 1, 텍스트, 바로_보내기 }))
+  }
 
   async function refreshConversations() {
     // 대화가 생기거나 지워지면 프로젝트별 대화 수도 달라지므로 함께 갱신한다.
@@ -384,7 +415,14 @@ function App() {
 
   return (
     <div className="app-shell">
-      <TopNav current={탭} onChange={set탭} 사용자_이름={내_이름} onLogout={로그아웃} />
+      <TopNav
+        current={탭}
+        onChange={set탭}
+        사용자_이름={내_이름}
+        onLogout={로그아웃}
+        일정_알림={일정_알림}
+        onOpenSchedule={() => set탭('일정')}
+      />
       <div className="app-body">
         {AI채팅_탭 ? (
           <Sidebar
@@ -404,7 +442,12 @@ function App() {
         ) : (
           <div className={`main-pane ${탭 === '위키' ? '' : 'main-pane-scroll'}`}>
             <Suspense fallback={<p className="page-loading">불러오는 중...</p>}>
-              {탭 === '대시보드' && <Dashboard 데이터_갱신_신호={데이터_갱신_신호} />}
+              {탭 === '대시보드' && (
+                <Dashboard 데이터_갱신_신호={데이터_갱신_신호} onOpenSchedule={() => set탭('일정')} />
+              )}
+              {탭 === '일정' && (
+                <Schedule 데이터_갱신_신호={데이터_갱신_신호} 내_이름={내_이름} onAskAI={AI에게_요청} />
+              )}
               {탭 === '매출현황 표' && <RevenueTable 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === '마일스톤' && <Milestone 데이터_갱신_신호={데이터_갱신_신호} />}
               {탭 === '위키' && <Notes 데이터_갱신_신호={데이터_갱신_신호} />}
@@ -459,6 +502,7 @@ function App() {
               key={세션_키}
               conversationId={currentId}
               onConversationCreated={onConversationCreated}
+              외부_요청={외부_채팅_요청값}
               사용자_이름={내_이름}
               초기_질문={초기_질문}
               초기_파일={초기_파일}

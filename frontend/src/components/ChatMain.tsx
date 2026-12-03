@@ -40,7 +40,13 @@ type Props = {
   // 초안 상태에서 첫 메시지를 보내 실제로 대화가 생성되면 부모에게 알려 현재 선택/목록을
   // 갱신하게 한다.
   onConversationCreated: (id: number) => void
+  // 다른 탭(일정 등)에서 '이걸 AI에게 맡기기'를 눌렀을 때 넘어오는 요청 — 번호가 바뀔 때마다
+  // 한 번 처리한다. 바로_보내기면 지금 대화로 즉시 보내고, 아니면 입력창에 채워두고
+  // 사용자가 나머지를 이어 쓰게 한다(응답 생성 중이면 끊지 않도록 항상 채워두기만).
+  외부_요청?: 외부_채팅_요청 | null
 }
+
+export type 외부_채팅_요청 = { 번호: number; 텍스트: string; 바로_보내기: boolean }
 
 // 클로드 앱처럼 시간대별로 다른 인사말 + 이름.
 function 인사말_생성(이름: string | null): string {
@@ -242,6 +248,7 @@ export default function ChatMain({
   onInitialConsumed,
   onOpenProject,
   onConversationCreated,
+  외부_요청 = null,
 }: Props) {
   const [loading, setLoading] = useState(true)
   const [messages, setMessages] = useState<메시지[]>([])
@@ -460,6 +467,27 @@ export default function ChatMain({
     // 한 번만 보내는 건 초기_전송함_ref가 보장한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading])
+
+  const 처리한_외부_요청_ref = useRef<number | null>(null)
+  useEffect(() => {
+    if (!외부_요청 || loading || 처리한_외부_요청_ref.current === 외부_요청.번호) return
+    처리한_외부_요청_ref.current = 외부_요청.번호
+    if (외부_요청.바로_보내기 && !isStreaming) {
+      보내기(외부_요청.텍스트, null)
+      return
+    }
+    setInputText(외부_요청.텍스트)
+    // 입력값이 반영된 다음 프레임에 커서를 끝으로 — rAF는 탭이 가려져 있으면 멈추므로 setTimeout.
+    window.setTimeout(() => {
+      const el = textareaRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }, 0)
+    // 요청 번호가 바뀌었을 때(또는 기록 로딩이 끝났을 때)만 처리한다 — 같은 요청을 두 번
+    // 보내지 않는 건 처리한_외부_요청_ref가 보장한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [외부_요청, loading])
 
   // 파일을 채팅 화면 어디에나 끌어다 놓아 첨부한다(클로드 앱과 동일한 동작).
   function 첨부_시도(f: File | undefined) {

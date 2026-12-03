@@ -32,6 +32,8 @@ export type IconName =
   | 'thumbs-up'
   | 'thumbs-down'
   | 'gauge'
+  | 'bell'
+  | 'calendar-check'
 
 const paths: Record<IconName, ReactNode> = {
   sparkles: (
@@ -44,6 +46,15 @@ const paths: Record<IconName, ReactNode> = {
       <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
       <path d="M3.5 9.5h17M8 3v3.5M16 3v3.5" />
     </>
+  ),
+  'calendar-check': (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 9.5h17M8 3v3.5M16 3v3.5M9 14.8l2.2 2.2 4-4.2" />
+    </>
+  ),
+  bell: (
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0" />
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   folder: <path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h9a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z" />,

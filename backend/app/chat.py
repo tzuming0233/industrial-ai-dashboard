@@ -376,6 +376,55 @@ def _제안_요약(제안: dict, 전체_df: pd.DataFrame) -> dict:
                 for 필드 in ("이름", "설명", "ai개입지점", "수준들")
             ],
         }
+    if 유형 == "propose_add_schedule":
+        라벨_맵 = _사업_라벨_맵(전체_df)
+        행들 = []
+        for 항목 in 인자.get("일정목록", []):
+            사업_id = 항목.get("사업_id")
+            if 사업_id not in 라벨_맵:
+                return {"유형": 유형, "오류": f"사업#{사업_id}을(를) 찾을 수 없습니다."}
+            # 채팅 패널이 좁아 오른쪽 열이 잘리기 쉽다 — 판단에 필요한 날짜·일정명을 앞에, 긴 사업명은 맨 뒤에.
+            행들.append({
+                "예정일": 항목.get("예정일", ""),
+                "일정명": 항목.get("일정명", ""),
+                "분류": 항목.get("분류", ""),
+                "담당자": 항목.get("담당자") or "(사업 담당자)",
+                "근거": 항목.get("근거", ""),
+                "사업": 라벨_맵[사업_id],
+            })
+        return {"유형": 유형, "행": 행들}
+    if 유형 == "propose_update_schedule":
+        행들 = []
+        for 항목 in 인자.get("변경목록", []):
+            기존 = repo.사업일정_단건조회(항목.get("일정_id", -1))
+            if 기존 is None:
+                return {"유형": 유형, "오류": f"일정 id {항목.get('일정_id')}을(를) 찾을 수 없습니다."}
+            변경 = []
+            for 필드 in ("일정명", "분류", "예정일", "완료일", "담당자", "메모", "근거"):
+                if 필드 in 항목 and 항목[필드] is not None and (항목[필드] or None) != (기존.get(필드) or None):
+                    새값 = 항목[필드] or "(비움)"
+                    변경.append(f"{필드}: {기존.get(필드) or '-'} → {새값}")
+            행들.append({
+                "일정명": 기존["일정명"],
+                "변경": "; ".join(변경) or "(변경 없음)",
+                "사업": f"{기존.get('업체명') or ''} · {기존.get('용역명') or ''}".strip(" ·"),
+            })
+        return {"유형": 유형, "행": 행들}
+    if 유형 == "propose_delete_schedule":
+        대상들 = [r for r in (repo.사업일정_단건조회(i) for i in 인자.get("일정_id_목록", [])) if r]
+        if not 대상들:
+            return {"유형": 유형, "오류": "삭제할 일정을 찾을 수 없습니다."}
+        return {
+            "유형": 유형,
+            "행": [
+                {
+                    "예정일": r["예정일"],
+                    "일정명": r["일정명"],
+                    "사업": f"{r.get('업체명') or ''} · {r.get('용역명') or ''}".strip(" ·"),
+                }
+                for r in 대상들
+            ],
+        }
     return {"유형": 유형, "오류": "알 수 없는 제안 유형"}
 
 
@@ -435,6 +484,21 @@ def _제안_반영(제안: dict, 전체_df: pd.DataFrame, 작성자: str = "AI�
         최신 = repo.노트_불러오기(대상id)
         if 최신:
             _노트_재임베딩(대상id, 최신.get("제목", ""), 최신.get("내용", "") or "")
+    elif 유형 == "propose_add_schedule":
+        일정목록 = 인자.get("일정목록", [])
+        # 중간에 하나가 잘못돼 일부만 들어가는 일이 없도록 날짜부터 전부 확인한 뒤 저장한다.
+        for 항목 in 일정목록:
+            repo._날짜_정규화(항목.get("예정일"))
+            repo._날짜_정규화(항목.get("완료일"))
+        for 항목 in 일정목록:
+            repo.사업일정_추가(항목, 작성자)
+    elif 유형 == "propose_update_schedule":
+        for 항목 in 인자.get("변경목록", []):
+            변경필드 = {k: v for k, v in 항목.items() if k != "일정_id" and v is not None}
+            repo.사업일정_수정(항목.get("일정_id"), 변경필드, 작성자)
+    elif 유형 == "propose_delete_schedule":
+        for 일정_id in 인자.get("일정_id_목록", []):
+            repo.사업일정_삭제(일정_id, 작성자)
     elif 유형 == "propose_add_staffing":
         사업_id = 인자.get("사업_id")
         for p in 인자.get("인력목록", []):
@@ -649,7 +713,11 @@ def 제안_적용(conversation_id: int, 요청: _제안_처리_요청, 사용자
     if 제안.get("유형") == "업로드":
         백업_경로 = repo.DB_PATH.with_name(f"실적관리_{_dt.datetime.now():%Y%m%d%H%M%S}.bak")
         shutil.copy(repo.DB_PATH, 백업_경로)
-    _제안_반영(제안, 전체_df)
+    try:
+        _제안_반영(제안, 전체_df)
+    except ValueError as e:
+        # 잘못된 날짜·없는 사업 같은 입력 문제 — 500 대신 사유를 그대로 화면에 보여준다.
+        raise HTTPException(status_code=422, detail=str(e))
     _대기중_제안.pop(대화_id, None)
     repo.채팅기록_저장(대화_id, "assistant", "반영했습니다.")
     return {"적용됨": True}
